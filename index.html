@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f5f6fa">
+<title>运营工具箱</title>
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  [hidden]{display:none!important}
+
+  :root{
+    --bg:#f5f6fa;
+    --surface:#ffffff;
+    --text:#0f172a;
+    --muted:#64748b;
+    --line:#e8ebf2;
+    --brand:#6366f1;
+    --shadow-sm:0 1px 2px rgba(15,23,42,.04), 0 2px 8px rgba(15,23,42,.045);
+    --shadow-md:0 12px 28px rgba(15,23,42,.10);
+  }
+
+  html,body{height:100%}
+  body{
+    margin:0;
+    overflow:hidden;
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    background:
+      radial-gradient(900px 480px at 6% -14%, #e9edff 0%, rgba(233,237,255,0) 62%),
+      radial-gradient(900px 480px at 100% -6%, #e2f7ff 0%, rgba(226,247,255,0) 58%),
+      var(--bg);
+  }
+
+  .app{display:flex;flex-direction:column;height:100vh;height:100dvh}
+
+  /* ============ 顶栏 ============ */
+  .topbar{
+    flex:none;
+    display:flex;align-items:center;gap:16px;
+    padding:14px 26px;
+    background:rgba(255,255,255,.76);
+    -webkit-backdrop-filter:blur(14px);
+    backdrop-filter:blur(14px);
+    border-bottom:1px solid var(--line);
+    z-index:20;
+  }
+  .brand{display:flex;align-items:center;gap:12px;flex:none;min-width:0}
+  .logo{
+    width:40px;height:40px;border-radius:12px;flex:none;
+    display:grid;place-items:center;font-size:20px;
+    background:linear-gradient(135deg,#6366f1,#8b5cf6);
+    box-shadow:0 6px 16px rgba(99,102,241,.32);
+  }
+  .brand h1{margin:0;font-size:16px;font-weight:700;letter-spacing:.2px;white-space:nowrap}
+  .brand p{margin:2px 0 0;font-size:12px;color:var(--muted);white-space:nowrap}
+
+  .search{position:relative;display:flex;align-items:center;margin-left:auto;width:min(320px,42vw)}
+  .search svg{position:absolute;left:12px;width:16px;height:16px;color:#94a3b8;pointer-events:none}
+  .search input{
+    width:100%;padding:9px 14px 9px 36px;
+    font-size:14px;font-family:inherit;color:var(--text);
+    background:#f8fafc;border:1px solid var(--line);border-radius:10px;
+    outline:none;transition:background .18s,border-color .18s,box-shadow .18s;
+  }
+  .search input::placeholder{color:#9aa4b6}
+  .search input:focus{background:#fff;border-color:#a5b4fc;box-shadow:0 0 0 3px rgba(99,102,241,.13)}
+
+  /* ============ 主区域 ============ */
+  main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
+
+  #homeView{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+  #toolView{flex:1;min-height:0;display:flex;flex-direction:column}
+
+  .hero{max-width:1200px;margin:0 auto;width:100%;padding:34px 26px 6px}
+  .hero h2{margin:0 0 8px;font-size:26px;font-weight:750;letter-spacing:-.3px}
+  .hero p{margin:0;font-size:13.5px;color:var(--muted);line-height:1.7}
+
+  .grid{
+    display:grid;gap:16px;
+    grid-template-columns:repeat(auto-fill,minmax(298px,1fr));
+    max-width:1200px;margin:0 auto;width:100%;
+    padding:22px 26px 10px;
+  }
+
+  .card{
+    position:relative;
+    display:flex;flex-direction:column;gap:14px;
+    padding:20px;
+    text-align:left;
+    background:var(--surface);
+    border:1px solid var(--line);
+    border-radius:16px;
+    box-shadow:var(--shadow-sm);
+    cursor:pointer;
+    transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease;
+  }
+  .card:hover{
+    transform:translateY(-4px);
+    box-shadow:var(--shadow-md);
+    border-color:var(--accent);
+  }
+  .card:active{transform:translateY(-1px)}
+  .card:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+  .card-head{display:flex;align-items:flex-start;gap:12px}
+  .card-icon{
+    width:46px;height:46px;border-radius:13px;flex:none;
+    display:grid;place-items:center;font-size:22px;line-height:1;
+    background:var(--accent-soft);
+  }
+  .card-arrow{
+    margin-left:auto;padding-top:4px;
+    font-size:17px;color:#cbd2e0;
+    transition:color .18s,transform .18s;
+  }
+  .card:hover .card-arrow{color:var(--accent);transform:translateX(3px)}
+
+  .card h3{margin:0;font-size:15.5px;font-weight:650;line-height:1.45;letter-spacing:.1px}
+  .card p{margin:7px 0 0;font-size:12.8px;line-height:1.68;color:var(--muted)}
+
+  .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:4px}
+  .tag{
+    font-size:11.5px;line-height:1;
+    padding:5px 9px;border-radius:99px;
+    background:#f2f4fa;color:#5b6478;
+    border:1px solid #eef0f7;
+  }
+
+  .empty{padding:60px 26px;text-align:center;color:var(--muted);font-size:14px}
+  .foot{
+    max-width:1200px;margin:0 auto;width:100%;
+    padding:14px 26px 34px;
+    text-align:center;font-size:12.5px;color:#9aa4b6;
+  }
+
+  /* ============ 工具视图 ============ */
+  .toolbar{
+    flex:none;
+    display:flex;align-items:center;gap:12px;
+    padding:10px 18px;
+    background:rgba(255,255,255,.9);
+    -webkit-backdrop-filter:blur(14px);
+    backdrop-filter:blur(14px);
+    border-bottom:1px solid var(--line);
+  }
+  .btn{
+    display:inline-flex;align-items:center;gap:6px;
+    padding:7px 13px;border-radius:9px;
+    font-size:13px;font-family:inherit;font-weight:500;
+    color:#334155;background:#f1f4f9;
+    border:1px solid transparent;
+    text-decoration:none;white-space:nowrap;cursor:pointer;
+    transition:background .16s,color .16s,box-shadow .16s;
+  }
+  .btn:hover{background:#e7ecf5}
+  .btn.primary{color:#fff;background:var(--brand);box-shadow:0 4px 12px rgba(99,102,241,.28)}
+  .btn.primary:hover{background:#5457e8}
+  .btn.ghost{background:transparent;border-color:var(--line)}
+  .btn.ghost:hover{background:#f4f6fb}
+
+  .tb-title{min-width:0;display:flex;flex-direction:column;gap:2px;margin-left:4px}
+  .tb-title strong{font-size:14.5px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tb-title span{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tb-actions{margin-left:auto;display:flex;align-items:center;gap:8px;flex:none}
+
+  .frame-wrap{position:relative;flex:1;min-height:0;background:#fff}
+  .frame-holder{position:absolute;inset:0;display:flex;flex-direction:column}
+  .tool-frame{flex:1;width:100%;border:0;display:block;background:#fff}
+  .loading{
+    position:absolute;inset:0;z-index:2;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+    background:#fff;color:var(--muted);font-size:13.5px;
+  }
+  .spinner{
+    width:30px;height:30px;border-radius:50%;
+    border:3px solid #e6eaf3;border-top-color:var(--brand);
+    animation:spin .8s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* ============ 响应式 ============ */
+  @media (max-width:720px){
+    .topbar{padding:12px 16px;gap:10px}
+    .brand p{display:none}
+    .brand h1{font-size:15px}
+    .logo{width:36px;height:36px;font-size:18px}
+    .search{width:auto;flex:1}
+    .hero{padding:26px 16px 4px}
+    .hero h2{font-size:20px}
+    .hero p{font-size:12.5px}
+    .grid{grid-template-columns:1fr;padding:16px;gap:12px}
+    .foot{padding:10px 16px 28px}
+    .toolbar{padding:9px 12px;gap:8px}
+    .tb-title span{display:none}
+    .btn{padding:6px 10px;font-size:12.5px}
+    .btn .hide-sm{display:none}
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">🧰</div>
+      <div>
+        <h1>运营工具箱</h1>
+        <p>Excel 处理 · 一站式</p>
+      </div>
+    </div>
+
+    <div class="search" id="searchWrap">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7"></circle>
+        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+      </svg>
+      <input id="searchInput" type="search" placeholder="搜索工具…" autocomplete="off" spellcheck="false">
+    </div>
+  </header>
+
+  <main>
+    <!-- 首页 -->
+    <section id="homeView">
+      <div class="hero">
+        <h2>选择一个工具开始</h2>
+        <p>所有文件均在本机浏览器中处理，不会上传到任何服务器。</p>
+      </div>
+
+      <div class="grid" id="grid"></div>
+      <div class="empty" id="empty" hidden>没有找到匹配的工具</div>
+
+      <footer class="foot">共 <span id="toolCount">0</span> 个工具 · 点击卡片进入</footer>
+    </section>
+
+    <!-- 工具视图 -->
+    <section id="toolView" hidden>
+      <div class="toolbar">
+        <button class="btn ghost" id="backBtn" type="button">←<span class="hide-sm"> 返回</span></button>
+        <div class="tb-title">
+          <strong id="toolName"></strong>
+          <span id="toolDesc"></span>
+        </div>
+        <div class="tb-actions">
+          <button class="btn ghost" id="reloadBtn" type="button" title="重新加载该工具">↻<span class="hide-sm"> 重新加载</span></button>
+          <a class="btn primary" id="openNew" href="#" target="_blank" rel="noopener">新窗口打开 ↗</a>
+        </div>
+      </div>
+      <div class="frame-wrap" id="frameWrap"></div>
+    </section>
+  </main>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* =========================================================
+   *  工具配置：新增工具时，只需在这里 push 一项即可
+   *  file  —— 与本 index.html 同目录的工具文件名
+   *  color / soft —— 主题色 / 浅色底（用于图标底色和 hover 描边）
+   * ========================================================= */
+  const TOOLS = [
+    {
+      id: 'aging',
+      name: '超龄库存转换与拆分',
+      desc: '上传原始明细，自动生成「超龄汇总宽表」「库龄拆分表」「库存拆分表」，按 120 天阈值筛选并高亮。',
+      file: 'aging-stock.html',
+      icon: '📦',
+      color: '#6366f1',
+      soft: '#eef0ff',
+      tags: ['库存', '库龄拆分', 'Excel']
+    },
+    {
+      id: 'inventory',
+      name: 'inventory 总库存生成',
+      desc: '上传 5 份源文件并勾选发货日期，一键合并生成当期总库存表，附带核对数据与 SKU 自动标色。',
+      file: 'inventory.html',
+      icon: '🧮',
+      color: '#0ea5e9',
+      soft: '#e6f6fe',
+      tags: ['总库存', '多文件合并', '核对']
+    },
+    {
+      id: 'logistics',
+      name: '物流查询批量处理',
+      desc: '初始数据批量处理 + 物流查询收尾：自动识别三方仓 / EKY / DHL / 补发表，输出多张结果表并打包下载。',
+      file: 'logistics-query.html',
+      icon: '🚚',
+      color: '#f59e0b',
+      soft: '#fff5e6',
+      tags: ['物流', '批量识别', 'ZIP 打包']
+    },
+    {
+      id: 'convert',
+      name: '数据格式转换',
+      desc: '把多行文本一键合并成空格分隔的单行，方便粘贴到查询框，支持一键复制结果。',
+      file: 'text-convert.html',
+      icon: '✂️',
+      color: '#10b981',
+      soft: '#e6faf2',
+      tags: ['文本', '格式化', '轻量']
+    }
+  ];
+
+  /* ============ DOM ============ */
+  const gridEl      = document.getElementById('grid');
+  const emptyEl     = document.getElementById('empty');
+  const toolCountEl = document.getElementById('toolCount');
+  const homeView    = document.getElementById('homeView');
+  const toolView    = document.getElementById('toolView');
+  const frameWrap   = document.getElementById('frameWrap');
+  const toolNameEl  = document.getElementById('toolName');
+  const toolDescEl  = document.getElementById('toolDesc');
+  const openNewEl   = document.getElementById('openNew');
+  const backBtn     = document.getElementById('backBtn');
+  const reloadBtn   = document.getElementById('reloadBtn');
+  const searchWrap  = document.getElementById('searchWrap');
+  const searchInput = document.getElementById('searchInput');
+
+  const holderMap = new Map();  // id -> holder element（iframe 懒加载 + 缓存）
+  let currentId = null;
+
+  /* ============ 渲染卡片 ============ */
+  function renderGrid(list) {
+    gridEl.innerHTML = '';
+    emptyEl.hidden = list.length !== 0;
+
+    const frag = document.createDocumentFragment();
+    list.forEach(tool => {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.tabIndex = 0;
+      card.setAttribute('role', 'button');
+      card.setAttribute('aria-label', '打开工具：' + tool.name);
+      card.style.setProperty('--accent', tool.color);
+      card.style.setProperty('--accent-soft', tool.soft);
+
+      const head = document.createElement('div');
+      head.className = 'card-head';
+
+      const icon = document.createElement('div');
+      icon.className = 'card-icon';
+      icon.textContent = tool.icon;
+
+      const arrow = document.createElement('div');
+      arrow.className = 'card-arrow';
+      arrow.textContent = '→';
+
+      head.append(icon, arrow);
+
+      const body = document.createElement('div');
+      const h3 = document.createElement('h3');
+      h3.textContent = tool.name;
+      const p = document.createElement('p');
+      p.textContent = tool.desc;
+      body.append(h3, p);
+
+      const tags = document.createElement('div');
+      tags.className = 'tags';
+      (tool.tags || []).forEach(t => {
+        const s = document.createElement('span');
+        s.className = 'tag';
+        s.textContent = t;
+        tags.appendChild(s);
+      });
+
+      card.append(head, body, tags);
+
+      const open = () => { location.hash = '#/tool/' + encodeURIComponent(tool.id); };
+      card.addEventListener('click', open);
+      card.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
+      });
+
+      frag.appendChild(card);
+    });
+
+    gridEl.appendChild(frag);
+    toolCountEl.textContent = list.length;
+  }
+
+  /* ============ iframe 懒加载 + 缓存 ============ */
+  function makeHolder(tool) {
+    let holder = holderMap.get(tool.id);
+    if (holder) return holder;
+
+    holder = document.createElement('div');
+    holder.className = 'frame-holder';
+    holder.hidden = true;
+
+    const frame = document.createElement('iframe');
+    frame.className = 'tool-frame';
+    frame.title = tool.name;
+    frame.dataset.src = encodeURI(tool.file);
+
+    const loading = document.createElement('div');
+    loading.className = 'loading';
+    loading.innerHTML = '<div class="spinner"></div><div>正在加载工具…</div>';
+
+    frame.addEventListener('load', function onLoad() {
+      if (loading.parentNode) loading.remove();
+    }, { once: true });
+
+    frame.src = frame.dataset.src;
+
+    holder.appendChild(frame);
+    holder.appendChild(loading);
+    frameWrap.appendChild(holder);
+    holderMap.set(tool.id, holder);
+    return holder;
+  }
+
+  function reloadHolder(holder) {
+    const frame = holder.querySelector('iframe');
+    if (!frame) return;
+
+    const loading = document.createElement('div');
+    loading.className = 'loading';
+    loading.innerHTML = '<div class="spinner"></div><div>正在重新加载…</div>';
+    holder.appendChild(loading);
+
+    frame.addEventListener('load', function once() {
+      if (loading.parentNode) loading.remove();
+    }, { once: true });
+
+    try {
+      frame.contentWindow.location.reload();
+    } catch (err) {
+      frame.src = frame.dataset.src;
+    }
+  }
+
+  /* ============ 路由 ============ */
+  function showHome() {
+    currentId = null;
+    homeView.hidden = false;
+    toolView.hidden = true;
+    searchWrap.hidden = false;
+    document.title = '运营工具箱';
+  }
+
+  function showTool(id) {
+    const tool = TOOLS.find(t => t.id === id);
+    if (!tool) { location.hash = '#/'; return; }
+
+    currentId = id;
+    homeView.hidden = true;
+    toolView.hidden = false;
+    searchWrap.hidden = true;
+
+    toolNameEl.textContent = tool.name;
+    toolDescEl.textContent = tool.desc;
+    openNewEl.href = encodeURI(tool.file);
+
+    const holder = makeHolder(tool);
+    holderMap.forEach((h, key) => { h.hidden = key !== id; });
+
+    document.title = tool.name + ' · 运营工具箱';
+  }
+
+  function route() {
+    const hash = location.hash || '#/';
+    const m = hash.match(/^#\/tool\/(.+)$/);
+    if (m) {
+      let id = m[1];
+      try { id = decodeURIComponent(id); } catch (e) { /* ignore */ }
+      if (TOOLS.some(t => t.id === id)) { showTool(id); return; }
+    }
+    showHome();
+  }
+
+  /* ============ 交互 ============ */
+  backBtn.addEventListener('click', () => {
+    if (location.hash && location.hash !== '#/') location.hash = '#/';
+    else showHome();
+  });
+
+  reloadBtn.addEventListener('click', () => {
+    if (!currentId) return;
+    const holder = holderMap.get(currentId);
+    if (holder) reloadHolder(holder);
+  });
+
+  searchInput.addEventListener('input', () => {
+    const q = searchInput.value.trim().toLowerCase();
+    if (!q) { renderGrid(TOOLS); return; }
+    const list = TOOLS.filter(t =>
+      (t.name + ' ' + t.desc + ' ' + (t.tags || []).join(' ')).toLowerCase().includes(q)
+    );
+    renderGrid(list);
+  });
+
+  window.addEventListener('hashchange', route);
+
+  /* ============ 启动 ============ */
+  renderGrid(TOOLS);
+  route();
+})();
+</script>
+</body>
+</html>

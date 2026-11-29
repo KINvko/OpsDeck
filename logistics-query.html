@@ -1,0 +1,1517 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>物流查询EXCEL便捷处理辅助工具</title>
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+
+  :root{
+    --bg:#f5f6fa;
+    --surface:#ffffff;
+    --text:#0f172a;
+    --muted:#64748b;
+    --line:#e8ebf2;
+    --brand:#4f6ef7;
+    --brand-soft:#eef2ff;
+  }
+
+  body{
+    margin:0;
+    min-height:100vh;
+    padding:34px 20px 50px;
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    background:
+      radial-gradient(860px 480px at 6% -12%, #e9edff 0%, rgba(233,237,255,0) 60%),
+      radial-gradient(760px 440px at 100% -6%, #e2f7ff 0%, rgba(226,247,255,0) 58%),
+      var(--bg);
+  }
+
+  h1{
+    font-size:21px;
+    font-weight:700;
+    letter-spacing:-.3px;
+    margin:0 0 6px;
+    max-width:960px;
+    margin-left:auto;margin-right:auto;
+  }
+  .hint{
+    font-size:13px;
+    color:var(--muted);
+    max-width:960px;
+    margin:0 auto 22px;
+  }
+
+  .tasks{
+    display:grid;
+    grid-template-columns:repeat(auto-fill,minmax(280px,1fr));
+    gap:16px;
+    margin:0 auto 22px;
+    max-width:960px;
+  }
+  .task{
+    position:relative;
+    padding:20px 20px 18px;
+    border:1px solid #e8ebf2;
+    border-radius:16px;
+    background:var(--surface);
+    cursor:pointer;
+    box-shadow:0 1px 2px rgba(15,23,42,.04), 0 8px 20px -14px rgba(15,23,42,.18);
+    transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease,background .18s ease;
+  }
+  .task:hover{
+    transform:translateY(-3px);
+    border-color:#c7d2fe;
+    background:#fcfdff;
+    box-shadow:0 16px 30px -18px rgba(79,110,247,.5);
+  }
+  .task.active{
+    border-color:var(--brand);
+    background:linear-gradient(180deg,#f7f9ff,#eef2ff);
+    box-shadow:0 0 0 3px rgba(79,110,247,.12), 0 16px 30px -18px rgba(79,110,247,.5);
+  }
+  .task.active::before{
+    content:"";
+    position:absolute;left:0;top:18px;bottom:18px;
+    width:4px;border-radius:0 4px 4px 0;
+    background:linear-gradient(180deg,#8b9cf9,#4f6ef7);
+  }
+  .task h3{
+    margin:0 0 8px;
+    font-size:15px;
+    font-weight:650;
+    letter-spacing:.1px;
+    color:#111827;
+  }
+  .task p{
+    margin:0;
+    font-size:12.5px;
+    color:var(--muted);
+    line-height:1.72;
+  }
+
+  .panel{display:none;max-width:960px;margin:0 auto}
+  .panel.show{display:block}
+
+  #panelTitle{
+    font-size:15px;
+    font-weight:650;
+    margin:0 0 14px;
+    color:#111827;
+    display:flex;align-items:center;gap:9px;
+  }
+  #panelTitle::before{
+    content:"";
+    width:7px;height:17px;border-radius:4px;
+    background:linear-gradient(180deg,#8b9cf9,#4f6ef7);
+  }
+
+  .params{
+    display:none;
+    margin-bottom:16px;
+    padding:18px 20px;
+    background:linear-gradient(180deg,#fbfcff,#f7f9fe);
+    border:1px solid #eef1f7;
+    border-radius:14px;
+  }
+  .params.show{display:block}
+  .param-group{display:none}
+  .param-group.show{display:block}
+  .param-group h4{
+    margin:0 0 14px;
+    font-size:13px;
+    font-weight:650;
+    color:#334155;
+    display:flex;align-items:center;gap:8px;
+  }
+  .param-group h4::before{
+    content:"";
+    width:6px;height:6px;border-radius:50%;
+    background:linear-gradient(135deg,#8b9cf9,#4f6ef7);
+    flex:none;
+  }
+
+  /* ====== 原生日期控件防丑化（保持原有逻辑） ====== */
+  .param-group label{
+    display:flex;
+    align-items:center;
+    margin-bottom:12px;
+    font-size:12.5px;
+    color:#475569;
+    flex-wrap:wrap;
+    gap:4px;
+  }
+  .date-input{
+    padding:5px 9px;
+    border:1px solid #dfe4ef;
+    border-radius:8px;
+    font-size:12.5px;
+    font-family:inherit;
+    margin-left:8px;
+    width:136px;
+    height:32px;
+    background:#fff;
+    color:#334155;
+    outline:none;
+    transition:border-color .16s,box-shadow .16s;
+  }
+  .date-input:focus{
+    border-color:#aebbf5;
+    box-shadow:0 0 0 3px rgba(79,110,247,.12);
+  }
+  /* 隐藏未选中时的原生“yyyy/mm/日”乱码提示词 */
+  .date-input:not(:focus):not(.has-value)::-webkit-datetime-edit{
+    color:transparent;
+  }
+  /* 聚焦或已有值时正常显示 */
+  .date-input:focus::-webkit-datetime-edit,
+  .date-input.has-value::-webkit-datetime-edit{
+    color:#334155;
+  }
+  .date-input::-webkit-calendar-picker-indicator{cursor:pointer;opacity:.6}
+  .date-input::-webkit-calendar-picker-indicator:hover{opacity:1}
+
+  .btn-add{
+    background:#fff;
+    color:#4f6ef7;
+    border:1px dashed #b9c6f6;
+    padding:6px 12px;
+    border-radius:8px;
+    cursor:pointer;
+    font-size:12px;
+    font-family:inherit;
+    font-weight:500;
+    margin-top:2px;
+    transition:background .16s,border-color .16s;
+  }
+  .btn-add:hover{background:#f4f7ff;border-color:#8fa4f5}
+
+  .merge-group-item{
+    border:1px solid #e6eaf4;
+    padding:14px 16px;
+    margin-top:12px;
+    border-radius:12px;
+    background:#fff;
+    box-shadow:0 1px 2px rgba(15,23,42,.03);
+  }
+  .merge-group-item input{margin-bottom:6px}
+
+  .drop{
+    position:relative;
+    border:2px dashed #d7ddea;
+    border-radius:16px;
+    padding:40px 24px;
+    text-align:center;
+    color:#8a94a6;
+    font-size:13.5px;
+    transition:border-color .18s,background .18s,color .18s;
+    cursor:pointer;
+    background:#fbfcfe;
+  }
+  .drop:hover,
+  .drop.dragover{
+    border-color:#8fa4f5;
+    background:#f4f7ff;
+    color:#4f6ef7;
+  }
+  .drop input{display:none}
+
+  .status{
+    margin-top:18px;
+    font-size:13px;
+    color:#475569;
+    white-space:pre-line;
+    line-height:1.75;
+  }
+  .status:not(:empty){
+    padding:14px 16px;
+    border-radius:12px;
+    background:#f8fafc;
+    border:1px solid #eaedf4;
+  }
+  .err{color:#d33b3b}
+  .ok{color:#0f8a4d}
+
+  #orderTitle{
+    font-size:13.5px;
+    font-weight:650;
+    color:#334155;
+    margin:22px 0 6px;
+    max-width:960px;
+    margin-left:auto;margin-right:auto;
+  }
+  ol{
+    max-width:960px;
+    margin:0 auto;
+    padding-left:22px;
+    line-height:2;
+    font-size:12.5px;
+    color:var(--muted);
+  }
+
+  @media (max-width:640px){
+    body{padding:20px 12px 40px}
+    h1{font-size:17.5px}
+    .tasks{grid-template-columns:1fr;gap:12px}
+    .task{padding:16px 16px 14px}
+    .panel{max-width:100%}
+    .drop{padding:30px 16px}
+    #panelTitle{font-size:14px}
+  }
+</style>
+</head>
+<body>
+
+<h1>物流查询数据处理</h1>
+<p></p>
+
+<div class="tasks" id="taskList"></div>
+
+<div class="panel" id="panel">
+  <h3 id="panelTitle"></h3>
+
+  <div class="drop" id="dropArea">
+    <span id="dropText">点击选择 .xlsx 文件，或拖拽到此处</span>
+    <input type="file" id="fileInput" accept=".xlsx" multiple>
+  </div>
+
+  <div class="params" id="params">
+    <div class="param-group" data-for="multi-batch">
+      <h4>日期覆盖（选填，点击图标选择日期，支持手动输入日期）</h4>
+      <label>任务1（三方仓）创建时间 <span style="color:#999; margin-left:4px;"></span>：<input type="date" id="date-override-三方仓" class="date-input"></label>
+      <label>任务2（eky）创建时间 <span style="color:#999; margin-left:4px;"></span>：<input type="date" id="date-override-eky" class="date-input"></label>
+      <label>任务3（dhl）创建时间 <span style="color:#999; margin-left:4px;"></span>：<input type="date" id="date-override-dhl" class="date-input"></label>
+      <label>任务4（补发订单）补发日期 <span style="color:#999; margin-left:4px;"></span>：<input type="date" id="date-override-补发订单" class="date-input"></label>
+    </div>
+    <div class="param-group" data-for="logistics-final">
+      <h4>物流商拆分表的排除创建时间（选填，可多个）</h4>
+      <div id="exclude-dates-container">
+        <div><input type="date" class="exclude-date-item date-input" style="margin-bottom: 5px;"></div>
+      </div>
+      <button type="button" class="btn-add" id="add-exclude-btn">+ 添加排除日期</button>
+
+      <h4 style="margin-top:16px;">自定义合并等待揽收日期（选填，支持多组）</h4>
+      <div id="merge-groups-container"></div>
+      <button type="button" class="btn-add" id="add-merge-group-btn">+ 添加合并组</button>
+    </div>
+  </div>
+
+  <div class="status" id="status"></div>
+  <h4 id="orderTitle" style="display:none">最终列顺序</h4>
+  <ol id="orderList"></ol>
+</div>
+
+<!-- 引入 ExcelJS 和 JSZip -->
+<script src="https://unpkg.com/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+<script>
+(function () {
+  'use strict';
+
+  const YELLOW_ARGB = 'FFFFFF00';
+
+  // 监听原生日期控件，用于判断是否已有值，从而控制 CSS 隐藏乱码
+  const initDateInput = (target) => {
+    const inputs = target instanceof NodeList ? target : [target];
+    inputs.forEach(input => {
+      if (!input || input.dataset.inited) return;
+      input.dataset.inited = 'true';
+      const checkValue = () => {
+        if (input.value) input.classList.add('has-value');
+        else input.classList.remove('has-value');
+      };
+      input.addEventListener('change', checkValue);
+      input.addEventListener('input', checkValue);
+      checkValue(); // 初始化时检查一次
+    });
+  };
+
+  const DEFAULT_LOGISTICS = [
+    '快仓CAMR', '海外仓-快仓 NJMR', '海外仓-快仓 CARL', '海外仓-快仓 GASA',
+    '安美CA01', '安美（新） 休斯顿仓', '安美（新） SAV1号仓', '安美（新） SAV2号仓',
+    '安美（新） 美西NEW', '安美（新） 美东1号仓', '安美（新） 美东2号仓',
+    '海外仓-商仓-Eos(新) CA-2090ETI', '海外仓-商仓-Eos(新) TX-30ESP',
+    '海外仓-商仓-Eos(新) SC-359PRO', '海外仓-商仓-Eos(新) NJ-1IND',
+    '环世-甬仓 USGASA02', '环世-甬仓 USLAX11', '环世-甬仓 USNJSR01',
+    '甬仓 USTX04', '佳景 中景美西CA5仓', '佳景 NJ3', '佳景 中景美东南GA3仓',
+    '佳景 TX3', '佳景 中景萨瓦纳SAV1仓',
+    '环世 USCAEA02', '环世 USSAV01', '环世 USNJBW02', '环世 USTXHU01',
+    '环世 USCOI03', '环世 USNJHM01(2)', '环世 USTXKT01', '环世 USNJSR01',
+    '趣加-IL SinoHub-Chicago', '趣加-NJ&CA NJ02', '趣加CA',
+    'CPF_CA_US', 'SAA_GA_US',
+    'KAISHINE店铺-美国 北美仓', '艾玛仕 美西Fontana仓', '森通四海海外仓 GA02',
+  ];
+
+  function pad2(n) { return String(n).padStart(2, '0'); }
+
+  /* ===================== 日期工具（UTC 语义） ===================== */
+
+  function excelSerialToParts(serial) {
+    const n = Number(serial);
+    if (!Number.isFinite(n) || n < 20000 || n > 80000) return null;
+    const ms = Math.round((n - 25569) * 86400 * 1000);
+    const dt = new Date(ms);
+    return { y: dt.getUTCFullYear(), m: dt.getUTCMonth() + 1, d: dt.getUTCDate() };
+  }
+
+  function toExcelSerial(dateStr) {
+    if (!dateStr) return null;
+    const m = String(dateStr).match(/^(\d{4})\D(\d{1,2})\D(\d{1,2})/);
+    if (!m) return null;
+    const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+    const utcMs = Date.UTC(y, mo - 1, d);
+    const epoch = Date.UTC(1899, 11, 30);
+    return Math.round((utcMs - epoch) / 86400000);
+  }
+
+  function formatDate(value, style) {
+    if (value === null || value === undefined || value === '') return '';
+    const sep = style === 'YYYY/MM/DD' ? '/' : '-';
+    const sepShort = style === 'YYYYMMDD' ? '' : sep;
+
+    if (value instanceof Date) {
+      return `${value.getUTCFullYear()}${sepShort}${pad2(value.getUTCMonth() + 1)}${sepShort}${pad2(value.getUTCDate())}`;
+    }
+    if (typeof value === 'number') {
+      const p = excelSerialToParts(value);
+      if (p) return `${p.y}${sepShort}${pad2(p.m)}${sepShort}${pad2(p.d)}`;
+    }
+    const text = String(value).trim();
+    if (/^\d+(\.\d+)?$/.test(text)) {
+      const p = excelSerialToParts(Number(text));
+      if (p) return `${p.y}${sepShort}${pad2(p.m)}${sepShort}${pad2(p.d)}`;
+    }
+    const hit = text.match(/^(\d{4})\D(\d{1,2})\D(\d{1,2})/);
+    if (hit) return `${hit[1]}${sepShort}${pad2(hit[2])}${sepShort}${pad2(hit[3])}`;
+
+    const dt = new Date(text);
+    if (!Number.isNaN(dt.getTime())) {
+      return `${dt.getFullYear()}${sepShort}${pad2(dt.getMonth() + 1)}${sepShort}${pad2(dt.getDate())}`;
+    }
+    return text;
+  }
+
+  function parseDateOnly(v) {
+    if (v === null || v === undefined || v === '') return null;
+
+    if (v instanceof Date) {
+      return new Date(Date.UTC(v.getUTCFullYear(), v.getUTCMonth(), v.getUTCDate()));
+    }
+
+    const text = String(v).trim();
+    const m = text.match(/^(\d{4})\D(\d{1,2})\D(\d{1,2})/);
+    if (m) return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+
+    const d = new Date(text);
+    if (!Number.isNaN(d.getTime())) {
+      return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    }
+    return null;
+  }
+
+  function dateKey(v) {
+    const d = parseDateOnly(v);
+    if (!d) return '未知日期';
+    return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
+  }
+
+  function previousWorkday(fromDate) {
+    const d = new Date((fromDate || new Date()).getTime());
+    d.setHours(0, 0, 0, 0);
+    do { d.setDate(d.getDate() - 1); } while (d.getDay() === 0 || d.getDay() === 6);
+    return d;
+  }
+
+  function nowStamp() {
+    const d = new Date();
+    return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}_${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}`;
+  }
+
+  /* ===================== 快递简码 ===================== */
+
+  function getExpressCode(channel, tracking) {
+    const ch = String(channel ?? '').trim();
+    const tr = String(tracking ?? '').trim();
+    const trUpper = tr.toUpperCase();
+
+    if (ch === 'DHL国际物流-EXPRESS WORLDWIDE(WPX)') return 'dhl';
+    if (trUpper.startsWith('GFU')) return 'gofo-express';
+    if (trUpper.startsWith('SPX')) return 'speedx';
+    if (trUpper.startsWith('SWX')) return 'swiftx';
+    if (trUpper.startsWith('YWE')) return 'yanwen';
+    if (tr.length === 22) return 'usps';
+    if (tr.length === 18) return 'ups';
+    if (tr.length === 12) return 'fedex';
+    return '';
+  }
+
+  /* ===================== 通用工具 ===================== */
+
+  function toPlainValue(v) {
+    if (v === null || v === undefined) return null;
+    if (typeof v === 'object') {
+      if (Array.isArray(v.richText)) return v.richText.map(t => t.text).join('');
+      if (v.text !== undefined) return v.text;
+      if (v.result !== undefined) return v.result;
+      if (v.error !== undefined) return v.error;
+    }
+    return v;
+  }
+
+  function rowToMap(headers, row) {
+    const m = new Map();
+    headers.forEach((h, i) => m.set(h, row[i]));
+    return m;
+  }
+
+  function reorderColumns(columns, moves) {
+    if (!moves || moves.length === 0) return columns.slice();
+    const moveSet = new Set(moves.map(m => m.column));
+    for (const m of moves) {
+      if (!columns.includes(m.column)) throw new Error(`moves 列不在 columns：${m.column}`);
+      if (!columns.includes(m.anchor)) throw new Error(`moves 锚点不在 columns：${m.anchor}`);
+    }
+    const base = columns.filter(c => !moveSet.has(c));
+    const byAnchor = new Map();
+    for (const m of moves) {
+      if (!byAnchor.has(m.anchor)) byAnchor.set(m.anchor, { before: [], after: [] });
+      byAnchor.get(m.anchor)[m.position === 'before' ? 'before' : 'after'].push(m.column);
+    }
+    const result = [];
+    for (const col of base) {
+      if (byAnchor.has(col)) {
+        const { before, after } = byAnchor.get(col);
+        result.push(...before, col, ...after);
+      } else {
+        result.push(col);
+      }
+    }
+    return result;
+  }
+
+  /* ===================== 数据源解析 ===================== */
+
+  function extractFromWorkbook(ws) {
+    if (!ws) throw new Error('文件中没有可用的工作表');
+    const headers = [];
+    for (let c = 1; c <= ws.columnCount; c++) {
+      const v = ws.getRow(1).getCell(c).value;
+      headers.push(v === null || v === undefined ? '' : String(v).trim());
+    }
+    const rows = [];
+    for (let r = 2; r <= ws.rowCount; r++) {
+      const row = [];
+      for (let c = 1; c <= ws.columnCount; c++) {
+        row.push(toPlainValue(ws.getRow(r).getCell(c).value));
+      }
+      rows.push(row);
+    }
+    return trimEmptyTailColumns(headers, rows);
+  }
+
+  function trimEmptyTailColumns(headers, rows) {
+    let last = headers.length - 1;
+    while (last >= 0 && headers[last] === '') last--;
+    if (last < 0) throw new Error('表头为空');
+    const h = headers.slice(0, last + 1);
+    const r = rows.map(row => {
+      const arr = row.slice(0, last + 1);
+      while (arr.length < h.length) arr.push('');
+      return arr;
+    });
+    return { headers: h, rows: r };
+  }
+
+  /* ===================== Sheet 构建辅助 ===================== */
+
+  function styleHeaderCell(cell) {
+    cell.font = { bold: true };
+    cell.fill = {
+      type: 'pattern', pattern: 'solid',
+      fgColor: { argb: YELLOW_ARGB }, bgColor: { argb: YELLOW_ARGB },
+    };
+    cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+  }
+
+  function sanitizeSheetName(name, usedNames) {
+    let n = String(name).replace(/[:\\\/\?\*\[\]]/g, '_').trim();
+    if (!n) n = 'Sheet';
+    if (n.length > 31) n = n.substring(0, 31);
+    let final = n;
+    let i = 1;
+    while (usedNames.has(final)) {
+      const suffix = '_' + i;
+      final = n.substring(0, 31 - suffix.length) + suffix;
+      i++;
+    }
+    usedNames.add(final);
+    return final;
+  }
+
+  function buildTableSheet(wb, sheetName, rows2D, headers) {
+    const ws = wb.addWorksheet(sheetName);
+    headers.forEach((h, i) => {
+      const cell = ws.getCell(1, i + 1);
+      cell.value = h;
+      styleHeaderCell(cell);
+      ws.getColumn(i + 1).width = 18;
+      
+      if (h.includes('时间') || h.includes('日期')) {
+        ws.getColumn(i + 1).numFmt = 'yyyy/mm/dd';
+      }
+    });
+    rows2D.forEach((row, ri) => {
+      row.forEach((v, ci) => {
+        if (v !== null && v !== undefined && v !== '') {
+          ws.getCell(ri + 2, ci + 1).value = v;
+        }
+      });
+    });
+    return ws;
+  }
+
+  function buildLogisticsHeader(ws, logisticsList, startCol = 1) {
+    logisticsList.forEach((name, i) => {
+      const cell = ws.getCell(1, startCol + i);
+      cell.value = name;
+      styleHeaderCell(cell);
+      ws.getColumn(startCol + i).width = 20;
+    });
+  }
+
+  function buildDailyStatSheet(wb, sheetName, logisticsList, aRows, dateA) {
+    const ws = wb.addWorksheet(sheetName);
+    
+    // 第一行表头
+    const extraHeaders = ['发货日期', '查询日期', '相差天数', ''];
+    extraHeaders.forEach((h, i) => {
+      const cell = ws.getCell(1, i + 1);
+      cell.value = h;
+      styleHeaderCell(cell);
+      ws.getColumn(i + 1).width = 15;
+    });
+    buildLogisticsHeader(ws, logisticsList, 5);
+
+    // 日期计算
+    const dateB = formatDate(new Date(), 'YYYY/MM/DD');
+    const dA = parseDateOnly(dateA);
+    const dB = parseDateOnly(dateB);
+    const diffDays = Math.round((dB.getTime() - dA.getTime()) / (24 * 3600 * 1000));
+
+    // 第二行
+    ws.getCell(2, 1).value = toExcelSerial(dateA);
+    ws.getCell(2, 2).value = toExcelSerial(dateB);
+    ws.getCell(2, 3).value = diffDays;
+    ws.getCell(2, 4).value = '未发出';
+    ws.getColumn(1).numFmt = 'yyyy/mm/dd';
+    ws.getColumn(2).numFmt = 'yyyy/mm/dd';
+
+    const counts = new Map();
+    aRows.forEach(m => {
+      const k = String(m.get('物流商') || '').trim();
+      counts.set(k, (counts.get(k) || 0) + 1);
+    });
+    logisticsList.forEach((name, i) => {
+      const v = counts.get(name) || 0;
+      if (v > 0) ws.getCell(2, i + 5).value = v;
+    });
+
+    // 第三行
+    ws.getCell(3, 4).value = '发货率';
+  }
+
+  function buildComparisonSheet(wb, sheetName, logisticsList, s1Rows, aRows, dateA) {
+    const ws = wb.addWorksheet(sheetName);
+    
+    // 第一行表头
+    const extraHeaders = ['发货日期', '查询日期', '相差天数', ''];
+    extraHeaders.forEach((h, i) => {
+      const cell = ws.getCell(1, i + 1);
+      cell.value = h;
+      styleHeaderCell(cell);
+      ws.getColumn(i + 1).width = 15;
+    });
+    buildLogisticsHeader(ws, logisticsList, 5);
+
+    // 日期计算
+    const dateB = formatDate(new Date(), 'YYYY/MM/DD');
+    const dA = parseDateOnly(dateA);
+    const dB = parseDateOnly(dateB);
+    const diffDays = Math.round((dB.getTime() - dA.getTime()) / (24 * 3600 * 1000));
+
+    // 第二行：总单量
+    ws.getCell(2, 4).value = '总单量';
+    const c1 = new Map();
+    s1Rows.forEach(m => {
+      const k = String(m.get('物流商') || '').trim();
+      c1.set(k, (c1.get(k) || 0) + 1);
+    });
+    logisticsList.forEach((name, i) => {
+      const v1 = c1.get(name) || 0;
+      if (v1 > 0) ws.getCell(2, i + 5).value = v1;
+    });
+
+    // 第三行：未发出
+    ws.getCell(3, 1).value = toExcelSerial(dateA);
+    ws.getCell(3, 2).value = toExcelSerial(dateB);
+    ws.getCell(3, 3).value = diffDays;
+    ws.getCell(3, 4).value = '未发出';
+    ws.getColumn(1).numFmt = 'yyyy/mm/dd';
+    ws.getColumn(2).numFmt = 'yyyy/mm/dd';
+    
+    const cA = new Map();
+    aRows.forEach(m => {
+      const k = String(m.get('物流商') || '').trim();
+      cA.set(k, (cA.get(k) || 0) + 1);
+    });
+    logisticsList.forEach((name, i) => {
+      const vA = cA.get(name) || 0;
+      if (vA > 0) ws.getCell(3, i + 5).value = vA;
+    });
+
+    // 第四行：发货率
+    ws.getCell(4, 4).value = '发货率';
+    logisticsList.forEach((name, i) => {
+      const v1 = c1.get(name) || 0;
+      const vA = cA.get(name) || 0;
+      if (v1 > 0) {
+        const cell = ws.getCell(4, i + 5);
+        if (vA === 0) {
+          cell.value = '全发出';
+          cell.fill = {
+            type: 'pattern', pattern: 'solid',
+            fgColor: { argb: YELLOW_ARGB }, bgColor: { argb: YELLOW_ARGB },
+          };
+          cell.alignment = { horizontal: 'center', vertical: 'middle' }; // 居中显示
+        } else {
+          cell.value = Math.round((vA / v1) * 1000) / 1000;
+          cell.numFmt = '0.000';
+          cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        }
+      }
+    });
+  }
+
+  /* ===================== 子任务处理器 ===================== */
+
+  function processSubTask(task, headers, rows, sheetLabel, dateOverride) {
+    for (const name of task.columns) {
+      if (task.generators && task.generators[name]) continue;
+      if (!headers.includes(name)) {
+        throw new Error(`[${sheetLabel}] 表头中找不到列：${name}`);
+      }
+    }
+
+    const finalNames = reorderColumns(task.columns, task.moves || []);
+    const expressCols = task.expressColumns;
+
+    const mainRows2D = [];
+    const expressRows2D = [];
+
+    for (let ri = 0; ri < rows.length; ri++) {
+      const arr = rows[ri];
+      const sourceRow = new Map();
+      headers.forEach((h, ci) => sourceRow.set(h, arr[ci]));
+
+      if (task.filterRows) {
+        const keep = task.filterRows({
+          get: (col) => sourceRow.get(col),
+          row: sourceRow,
+          rowIndex: ri + 2,
+          file: { name: sheetLabel },
+        });
+        if (!keep) continue;
+      }
+
+      const out = [];
+      for (const name of finalNames) {
+        const isDateCol = task.dateColumns && task.dateColumns.includes(name);
+        let value;
+
+        if (isDateCol) {
+          let dateStr = '';
+          if (dateOverride) {
+            dateStr = dateOverride;
+          } else {
+            let raw = (task.generators && task.generators[name]) 
+              ? task.generators[name]({ get: (col) => sourceRow.get(col), row: sourceRow, rowIndex: ri + 2, file: { name: sheetLabel } })
+              : sourceRow.get(name);
+            dateStr = formatDate(raw, task.dateFormat);
+          }
+          value = toExcelSerial(dateStr);
+          if (!value) value = dateStr;
+        } else {
+          if (task.generators && task.generators[name]) {
+            value = task.generators[name]({
+              get: (col) => sourceRow.get(col),
+              row: sourceRow,
+              rowIndex: ri + 2,
+              file: { name: sheetLabel },
+            });
+          } else {
+            value = sourceRow.get(name);
+          }
+        }
+        out.push(value);
+      }
+      mainRows2D.push(out);
+
+      if (expressCols) {
+        const chName = expressCols.channel;
+        const trName = expressCols.tracking;
+        const ch = (task.generators && task.generators[chName])
+          ? task.generators[chName]({ get: (c) => sourceRow.get(c), row: sourceRow, rowIndex: ri + 2, file: { name: sheetLabel } })
+          : sourceRow.get(chName);
+        const tr = (task.generators && task.generators[trName])
+          ? task.generators[trName]({ get: (c) => sourceRow.get(c), row: sourceRow, rowIndex: ri + 2, file: { name: sheetLabel } })
+          : sourceRow.get(trName);
+        expressRows2D.push([getExpressCode(ch, tr), tr ?? '']);
+      }
+    }
+
+    return { mainHeaders: finalNames, mainRows2D, expressRows2D };
+  }
+
+  /* ===================== 子任务配置 + 识别规则 ===================== */
+
+  const SUB_TASKS = [
+    {
+      sheetName: '三方仓',
+      matcher: (headers) =>
+        headers.includes('系统单号') && headers.includes('第三方仓产品编码'),
+      columns: ['系统单号', '创建时间', '平台单号', '店铺', '物流商', '物流渠道', '跟踪号', '第三方仓产品编码', '数量'],
+      moves: [
+        { column: '店铺',     anchor: '跟踪号', position: 'before' },
+        { column: '创建时间', anchor: '跟踪号', position: 'after'  },
+      ],
+      dateColumns: ['创建时间'],
+      dateFormat: 'YYYY/MM/DD',
+      expressColumns: { channel: '物流渠道', tracking: '跟踪号' },
+    },
+    {
+      sheetName: 'eky',
+      matcher: (headers, firstRow) => {
+        const idx = headers.indexOf('发货仓库');
+        if (idx === -1) return false;
+        const v = String(firstRow[idx] ?? '').trim();
+        return v.includes('EKY TECH LOG INC');
+      },
+      columns: ['订单号', '产品货号', '数量', '仓库', '运输方式', '店铺', '跟踪号', '创建时间'],
+      moves: [],
+      dateColumns: ['创建时间'],
+      dateFormat: 'YYYY/MM/DD',
+      expressColumns: { channel: '运输方式', tracking: '跟踪号' },
+      generators: {
+        '仓库': () => 'EKY-退货仓库',
+        '运输方式': ({ get }) => {
+          const shop = String(get('店铺') ?? '').trim().toLowerCase();
+          if (shop === 'temu' || shop === 'wayfair') return 'EKY-退货仓库发货';
+          return 'EKY-vite';
+        },
+        '创建时间': () => formatDate(previousWorkday(new Date()), 'YYYY/MM/DD'),
+      },
+    },
+    {
+      sheetName: 'dhl',
+      matcher: (headers, firstRow) => {
+        const idx = headers.indexOf('物流商');
+        if (idx === -1) return false;
+        const v = String(firstRow[idx] ?? '').trim();
+        return v.includes('DHL国际物流');
+      },
+      columns: ['平台单号', 'SKU', '数量', '出库仓库', '物流渠道', '店铺', '跟踪号', '创建时间'],
+      moves: [],
+      dateColumns: ['创建时间'],
+      dateFormat: 'YYYY/MM/DD',
+      expressColumns: { channel: '物流渠道', tracking: '跟踪号' },
+    },
+    {
+      sheetName: '补发订单',
+      matcher: (headers) =>
+        headers.includes('订单号') && headers.includes('海外仓sku') && headers.includes('发货方式'),
+      columns: ['订单号', '海外仓sku', '数量', '发货方式', '物流渠道', '店铺', '补发追踪号', '补发日期'],
+      moves: [],
+      dateColumns: ['补发日期'],
+      dateFormat: 'YYYY/MM/DD',
+      expressColumns: { channel: '物流渠道', tracking: '补发追踪号' },
+      generators: { '物流渠道': () => 'Fedex' },
+      filterRows: ({ get }) => String(get('发货方式') ?? '').includes('手工订单'),
+    },
+  ];
+
+  /* ===================== 任务列表 ===================== */
+
+  const TASKS = [
+    {
+      id: 'multi-batch',
+      name: '第一步：初始数据批量处理',
+      multipleFiles: true,
+      description: '同时上传三方仓、eky、dhl、补发表原始数据文件，识别处理；输出：三方仓表、自建仓表、快递简码表',
+      outputName: () => `批量处理打包_${nowStamp()}.zip`,
+      customProcess: async (loaded) => {
+        const outWb = new ExcelJS.Workbook();
+        const usedNames = new Set();
+        let sheetCount = 0;
+        const log = [];
+        
+        let expressCombined = [];
+        
+        const combinedHeaders = ['参考编号', 'sku', '数量', '仓库', '运输方式', '平台', '跟踪号', '创建时间'];
+        let combinedDataRows = [];
+        const combinedSubTasks = ['eky', 'dhl', '补发订单'];
+        const combineMapping = {
+          'eky': {
+            '参考编号': '订单号', 'sku': '产品货号', '数量': '数量',
+            '仓库': '仓库', '运输方式': '运输方式', '平台': '店铺',
+            '跟踪号': '跟踪号', '创建时间': '创建时间'
+          },
+          'dhl': {
+            '参考编号': '平台单号', 'sku': 'SKU', '数量': '数量',
+            '仓库': '出库仓库', '运输方式': '物流渠道', '平台': '店铺',
+            '跟踪号': '跟踪号', '创建时间': '创建时间'
+          },
+          '补发订单': {
+            '参考编号': '订单号', 'sku': '海外仓sku', '数量': '数量',
+            '仓库': '发货方式', '运输方式': '物流渠道', '平台': '店铺',
+            '跟踪号': '补发追踪号', '创建时间': '补发日期'
+          }
+        };
+
+        const zip = new JSZip();
+        const allSheets = [];
+
+        for (const { name, srcWb } of loaded) {
+          for (const ws of srcWb.worksheets) {
+            let extracted;
+            try {
+              extracted = extractFromWorkbook(ws);
+            } catch (e) {
+              log.push(`忽略 ${name}/${ws.name}：无法解析（${e.message}）`);
+              continue;
+            }
+            allSheets.push({
+              fileName: name,
+              sheetName: ws.name,
+              headers: extracted.headers,
+              rows: extracted.rows,
+            });
+          }
+        }
+
+        if (allSheets.length === 0) {
+          throw new Error('所有文件中都没有可解析的 sheet');
+        }
+
+        const getOverride = (label) => {
+          const el = document.getElementById('date-override-' + label);
+          if (!el || !el.value) return '';
+          return formatDate(el.value, 'YYYY/MM/DD');
+        };
+        const dateOverrides = {
+          '三方仓': getOverride('三方仓'),
+          'eky': getOverride('eky'),
+          'dhl': getOverride('dhl'),
+          '补发订单': getOverride('补发订单'),
+        };
+
+        for (const sub of SUB_TASKS) {
+          const matched = allSheets.filter(s => {
+            try {
+              return sub.matcher(s.headers, s.rows[0] || []);
+            } catch (e) {
+              return false;
+            }
+          });
+
+          if (matched.length === 0) {
+            log.push(`跳过 ${sub.sheetName}：没有匹配的 sheet`);
+            continue;
+          }
+          if (matched.length > 1) {
+            log.push(`跳过 ${sub.sheetName}：匹配到多个 sheet`);
+            continue;
+          }
+
+          const src = matched[0];
+          if (src.rows.length === 0) {
+            log.push(`跳过 ${sub.sheetName}：${src.fileName}/${src.sheetName} 没有数据行`);
+            continue;
+          }
+
+          let result;
+          try {
+            result = processSubTask(sub, src.headers, src.rows, sub.sheetName, dateOverrides[sub.sheetName]);
+          } catch (e) {
+            log.push(`跳过 ${sub.sheetName}：${e.message}`);
+            continue;
+          }
+
+          const { mainHeaders, mainRows2D, expressRows2D } = result;
+          if (mainRows2D.length === 0) {
+            log.push(`跳过 ${sub.sheetName}：过滤后没有数据行`);
+            continue;
+          }
+
+          if (expressRows2D.length > 0) {
+            expressCombined = expressCombined.concat(expressRows2D);
+          }
+
+          if (combinedSubTasks.includes(sub.sheetName)) {
+            const mapping = combineMapping[sub.sheetName];
+            for (const row of mainRows2D) {
+              const newRow = combinedHeaders.map(newCol => {
+                const originalCol = mapping[newCol];
+                const idx = mainHeaders.indexOf(originalCol);
+                return idx >= 0 ? row[idx] : '';
+              });
+              combinedDataRows.push(newRow);
+            }
+            log.push(`${sub.sheetName}：已合并入总表（${mainRows2D.length} 行）`);
+          } else {
+            const mainName = sanitizeSheetName(sub.sheetName, usedNames);
+            buildTableSheet(outWb, mainName, mainRows2D, mainHeaders);
+            sheetCount++;
+            log.push(`${sub.sheetName}：独立输出（${mainRows2D.length} 行）`);
+          }
+        }
+
+        if (combinedDataRows.length > 0) {
+          const combinedName = sanitizeSheetName('eky_dhl_补发表', usedNames);
+          buildTableSheet(outWb, combinedName, combinedDataRows, combinedHeaders);
+          sheetCount++;
+        }
+
+        if (sheetCount === 0 && expressCombined.length === 0) {
+          throw new Error('没有匹配到任何可处理的 sheet，未生成任何输出');
+        }
+
+        const mainWbBuf = await outWb.xlsx.writeBuffer();
+        zip.file(`批量处理主体数据_${nowStamp()}.xlsx`, mainWbBuf);
+
+        if (expressCombined.length > 0) {
+          const trackWb = new ExcelJS.Workbook();
+          const trackHeaders = ['快递简码(必填)', '快递单号(必填)', '客户邮箱(选填)', '订单号(选填)', '目的国二字简码(选填)', '订单创建时间', '发货时间', '手机尾号(选填)', '邮编号(选填)', '自定义1(选填)', '自定义2(选填)'];
+          
+          const trackRows = expressCombined.map(([code, tr]) => {
+            const arr = new Array(11).fill('');
+            arr[0] = code;
+            arr[1] = tr;
+            return arr;
+          });
+
+          buildTableSheet(trackWb, 'Sheet1', trackRows, trackHeaders);
+          const trackBuf = await trackWb.xlsx.writeBuffer();
+          const todayYmd = formatDate(new Date(), 'YYYYMMDD');
+          zip.file(`${todayYmd}_track_导入.xlsx`, trackBuf);
+          log.push(`快递简码表已生成并打包（${expressCombined.length} 行）`);
+        }
+
+        const zipContent = await zip.generateAsync({ type: 'blob' });
+
+        return {
+          zipBlob: zipContent,
+          fileName: `批量处理打包_${nowStamp()}.zip`,
+          sheetCount,
+          log
+        };
+      },
+    },
+
+    {
+      id: 'logistics-final',
+      name: '第二步：物流查询收尾',
+      description: '处理 Sheet1：三方仓今日数据表/2：三方仓需物流状态判断数据表/3：自建仓需物流状态判断数据表。输出结果：存在异常的订单表、等待揽收数据表、今日各物流商等待揽收表、每日发货时效表',
+      outputName: () => `物流查询收尾_打包_${nowStamp()}.zip`,
+      customProcess: async (loaded) => {
+        const { srcWb } = loaded[0];
+        const s1 = srcWb.getWorksheet('Sheet1') || srcWb.worksheets[0];
+        const s2 = srcWb.getWorksheet('Sheet2') || srcWb.worksheets[1];
+        const s3 = srcWb.getWorksheet('Sheet3') || srcWb.worksheets[2];
+        if (!s1 || !s2 || !s3) throw new Error('缺少 Sheet1/Sheet2/Sheet3');
+
+        const data1 = extractFromWorkbook(s1);
+        const data2 = extractFromWorkbook(s2);
+        const data3 = extractFromWorkbook(s3);
+
+        const excludeDateKeys = [];
+        document.querySelectorAll('.exclude-date-item').forEach(el => {
+          if (el.value) {
+            const norm = formatDate(el.value, 'YYYY/MM/DD');
+            if (norm) excludeDateKeys.push(dateKey(norm));
+          }
+        });
+
+        const customMergeGroups = [];
+        document.querySelectorAll('.merge-group-item').forEach(groupEl => {
+          const groupDates = [];
+          groupEl.querySelectorAll('.merge-date-input').forEach(el => {
+            if (el.value) {
+              const norm = formatDate(el.value, 'YYYY/MM/DD');
+              if (norm) groupDates.push(dateKey(norm));
+            }
+          });
+          if (groupDates.length > 0) customMergeGroups.push(groupDates);
+        });
+
+        let logisticsList = [];
+        const s4 = srcWb.getWorksheet('Sheet4') || srcWb.worksheets[3];
+        if (s4) {
+          const row = s4.getRow(1);
+          for (let c = 1; c <= s4.columnCount; c++) {
+            const v = row.getCell(c).value;
+            if (v !== null && v !== undefined && String(v).trim() !== '') {
+              logisticsList.push(String(v).trim());
+            }
+          }
+        }
+        if (logisticsList.length === 0) logisticsList = DEFAULT_LOGISTICS;
+
+        const outWb = new ExcelJS.Workbook();
+        const usedNames = new Set();
+        let sheetCount = 0;
+        const log = [];
+        const zip = new JSZip();
+
+        const addTableSheet = (name, rows2D, headers) => {
+          buildTableSheet(outWb, sanitizeSheetName(name, usedNames), rows2D, headers);
+          sheetCount++;
+        };
+
+        const EXCEPTION_STATUSES = ['可能异常', '投递失败', '运输过久'];
+
+        /* 1. 异常汇总 */
+        const unionCols = [
+          '来源', '系统单号', '参考编号', '平台单号', '平台',
+          '物流商', '仓库', '物流方式', '运输方式', '店铺',
+          '跟踪号', '创建时间', 'sku', '数量', '物流状态', '处理'
+        ];
+        const exceptionRows = [];
+        [data2, data3].forEach((data, idx) => {
+          const label = idx === 0 ? '三方仓' : '自建仓';
+          const statusIdx = data.headers.indexOf('物流状态');
+          const handleIdx = data.headers.indexOf('处理');
+          if (statusIdx === -1) return;
+          data.rows.forEach(row => {
+            const status = String(row[statusIdx] ?? '').trim();
+            const handle = handleIdx >= 0 ? String(row[handleIdx] ?? '').trim() : '';
+            if (EXCEPTION_STATUSES.includes(status) && handle === '') {
+              const m = new Map();
+              data.headers.forEach((h, i) => m.set(h, row[i]));
+              m.set('来源', label);
+              exceptionRows.push(m);
+            }
+          });
+        });
+        if (exceptionRows.length > 0) {
+          const rows2D = exceptionRows.map(m => unionCols.map(c => m.get(c) ?? ''));
+          addTableSheet('异常汇总', rows2D, unionCols);
+        }
+
+        /* 2. 新表A 全量展示 */
+        const tableA = [];
+        {
+          const statusIdx = data2.headers.indexOf('物流状态');
+          const handleIdx = data2.headers.indexOf('处理');
+          if (statusIdx !== -1) {
+            data2.rows.forEach(row => {
+              const status = String(row[statusIdx] ?? '').trim();
+              const handle = handleIdx >= 0 ? String(row[handleIdx] ?? '').trim() : '';
+              if (status === '等待揽收' && handle === '') {
+                const m = new Map();
+                data2.headers.forEach((h, i) => m.set(h, row[i]));
+                tableA.push(m);
+              }
+            });
+          }
+        }
+
+        if (tableA.length > 0) {
+          addTableSheet('等待揽收_新表A',
+            tableA.map(m => data2.headers.map(h => m.get(h) ?? '')),
+            data2.headers);
+        }
+
+        /* 3. 过滤（排除指定日期）用于后续分析及拆分 */
+        const tableAForAnalysis = tableA.filter(m => {
+          const dk = dateKey(m.get('创建时间'));
+          return !excludeDateKeys.includes(dk);
+        });
+
+        /* 4. 需求1：超7天及7天内按物流商分组 */
+        const today = new Date();
+        today.setUTCHours(0, 0, 0, 0);
+        const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+
+        const over7Days = [];
+        const within7Days = [];
+        tableAForAnalysis.forEach(m => {
+          const d = parseDateOnly(m.get('创建时间'));
+          if (d && (today.getTime() - d.getTime()) >= SEVEN_DAYS_MS) over7Days.push(m);
+          else within7Days.push(m);
+        });
+
+        if (over7Days.length > 0) {
+          addTableSheet('等待揽收_超7天',
+            over7Days.map(m => data2.headers.map(h => m.get(h) ?? '')),
+            data2.headers);
+        }
+
+        const GROUPS = [
+          { name: '环世-甬仓',           match: s => s.includes('环世-甬仓') },
+          { name: '环世',                match: s => s.includes('环世') },
+          { name: '安美',                match: s => s.includes('安美') },
+          { name: '快仓',                match: s => s.includes('快仓') },
+          { name: '佳景',                match: s => s.includes('佳景') },
+          { name: '趣加',                match: s => s.includes('趣加') },
+          { name: '商仓',                match: s => s.includes('商仓') },
+          { name: '森通',                match: s => s.includes('森通') },
+          { name: 'KAISHINE店铺',        match: s => s.includes('KAISHINE') },
+          { name: '艾玛仕',              match: s => s.includes('艾玛仕') },
+          { name: 'CPF_CA_US+SAA_GA_US', match: s => s.includes('CPF_CA_US') || s.includes('SAA_GA_US') },
+        ];
+
+        const groupBuckets = new Map();
+        GROUPS.forEach(g => groupBuckets.set(g.name, []));
+        within7Days.forEach(m => {
+          const logistics = String(m.get('物流商') || '');
+          for (const g of GROUPS) {
+            if (g.match(logistics)) {
+              groupBuckets.get(g.name).push(m);
+              return;
+            }
+          }
+        });
+
+        const todayYmd = formatDate(new Date(), 'YYYYMMDD');
+        for (const [name, rows] of groupBuckets) {
+          if (rows.length > 0) {
+            const displayName = name === 'CPF_CA_US+SAA_GA_US' ? '运去哪' : name;
+            const wbSingle = new ExcelJS.Workbook();
+            buildTableSheet(wbSingle, `等待揽收_${displayName}`, rows.map(m => data2.headers.map(h => m.get(h) ?? '')), data2.headers);
+            const buf = await wbSingle.xlsx.writeBuffer();
+            const fileName = `${todayYmd}${displayName}无物流催派.xlsx`;
+            zip.file(fileName, buf);
+            log.push(`物流商分表：${fileName}（${rows.length} 行）`);
+          }
+        }
+
+        /* 5. 提取表1、表2日期键 */
+        const sheet1ByDate = new Map();
+        data1.rows.forEach(row => {
+          const m = rowToMap(data1.headers, row);
+          const k = dateKey(m.get('创建时间'));
+          if (k === '未知日期') return;
+          if (!sheet1ByDate.has(k)) sheet1ByDate.set(k, []);
+          sheet1ByDate.get(k).push(m);
+        });
+
+        const sheet1DateKeys = [...sheet1ByDate.keys()].filter(k => k !== '未知日期');
+        const primaryDateKeysSet = new Set(sheet1DateKeys);
+
+        const tableAByDate = new Map();
+        tableAForAnalysis.forEach(m => {
+          const k = dateKey(m.get('创建时间'));
+          if (k === '未知日期') return;
+          if (!tableAByDate.has(k)) tableAByDate.set(k, []);
+          tableAByDate.get(k).push(m);
+        });
+
+        /* 6. 生成日对比表 */
+        if (sheet1DateKeys.length > 0) {
+          const s1RowsAll = data1.rows.map(row => rowToMap(data1.headers, row));
+          const aRowsForPrimary = [];
+          tableAByDate.forEach((rows, dateK) => {
+            if (primaryDateKeysSet.has(dateK)) aRowsForPrimary.push(...rows);
+          });
+
+          let comparisonDateStr = sheet1DateKeys[0];
+          if (sheet1DateKeys.length > 1) comparisonDateStr = `${sheet1DateKeys[0]}等${sheet1DateKeys.length}天`;
+
+          const wsName = sanitizeSheetName(`日对比_${comparisonDateStr}`, usedNames);
+          // 传入日期靠前的那一天
+          buildComparisonSheet(outWb, wsName, logisticsList, s1RowsAll, aRowsForPrimary, sheet1DateKeys[0]);
+          sheetCount++;
+        }
+
+        /* 7. 生成合并表 */
+        const remainingTableAByDate = new Map();
+        tableAByDate.forEach((rows, dateK) => {
+          if (!primaryDateKeysSet.has(dateK)) remainingTableAByDate.set(dateK, rows);
+        });
+
+        const processedDates = new Set();
+        for (const group of customMergeGroups) {
+          const groupRows = [];
+          const validDates = [];
+          for (const dateK of group) {
+            if (remainingTableAByDate.has(dateK)) {
+              groupRows.push(...remainingTableAByDate.get(dateK));
+              validDates.push(dateK);
+              processedDates.add(dateK);
+            }
+          }
+          if (groupRows.length > 0) {
+            const dateNames = validDates.map(k => k.replace(/-/g, '')).join('_');
+            const wsName = sanitizeSheetName(`等待揽收_合并_${dateNames}`, usedNames);
+            // 传入合并组中日期靠前的那一天
+            buildDailyStatSheet(outWb, wsName, logisticsList, groupRows, validDates[0]);
+            sheetCount++;
+          }
+        }
+
+        for (const [dateK, aRows] of remainingTableAByDate) {
+          if (processedDates.has(dateK)) continue;
+          if (aRows.length === 0) continue;
+          const wsName = sanitizeSheetName(`等待揽收按天_${dateK}`, usedNames);
+          // 传入独立的日期
+          buildDailyStatSheet(outWb, wsName, logisticsList, aRows, dateK);
+          sheetCount++;
+        }
+
+        if (sheetCount === 0 && zip.files.length === 0) {
+          throw new Error('没有符合条件的数据，未生成任何结果');
+        }
+
+        const mainWbBuf = await outWb.xlsx.writeBuffer();
+        zip.file(`物流查询收尾_主体数据_${nowStamp()}.xlsx`, mainWbBuf);
+        log.push('已生成主体数据表并放入压缩包');
+
+        const zipContent = await zip.generateAsync({ type: 'blob' });
+        
+        return {
+          zipBlob: zipContent,
+          fileName: `物流查询收尾打包_${nowStamp()}.zip`,
+          sheetCount: sheetCount + zip.files.length,
+          log
+        };
+      },
+    },
+  ];
+
+  /* ===================== 页面元素 ===================== */
+
+  const taskListEl = document.getElementById('taskList');
+  const panelEl = document.getElementById('panel');
+  const panelTitleEl = document.getElementById('panelTitle');
+  const dropArea = document.getElementById('dropArea');
+  const dropText = document.getElementById('dropText');
+  const fileInput = document.getElementById('fileInput');
+  const paramsEl = document.getElementById('params');
+  const statusEl = document.getElementById('status');
+  const orderTitle = document.getElementById('orderTitle');
+  const orderList = document.getElementById('orderList');
+
+  let currentTask = null;
+
+  function setStatus(text, cls) {
+    statusEl.textContent = text;
+    statusEl.className = 'status' + (cls ? ' ' + cls : '');
+  }
+
+  TASKS.forEach(task => {
+    const card = document.createElement('div');
+    card.className = 'task';
+    card.dataset.id = task.id;
+    card.innerHTML = `<h3>${task.name}</h3><p>${task.description || ''}</p>`;
+    card.addEventListener('click', () => selectTask(task));
+    taskListEl.appendChild(card);
+  });
+
+  function selectTask(task) {
+    currentTask = task;
+    document.querySelectorAll('.task').forEach(el => {
+      el.classList.toggle('active', el.dataset.id === task.id);
+    });
+    panelEl.classList.add('show');
+    panelTitleEl.textContent = '当前任务：' + task.name;
+
+    dropText.textContent = task.multipleFiles
+      ? '点击选择多个 .xlsx 文件，或拖拽多个文件到此处'
+      : '点击选择 .xlsx 文件，或拖拽到此处';
+
+    let hasParam = false;
+    paramsEl.querySelectorAll('.param-group').forEach(g => {
+      const show = g.dataset.for === task.id;
+      g.classList.toggle('show', show);
+      if (show) hasParam = true;
+    });
+    paramsEl.classList.toggle('show', hasParam);
+
+    setStatus('');
+    orderList.innerHTML = '';
+    orderTitle.style.display = 'none';
+  }
+
+  /* ===================== 动态控件 ===================== */
+  document.getElementById('add-exclude-btn').addEventListener('click', () => {
+    const div = document.createElement('div');
+    div.innerHTML = '<input type="date" class="exclude-date-item date-input" style="margin-bottom: 5px;">';
+    document.getElementById('exclude-dates-container').appendChild(div);
+    initDateInput(div.querySelector('.date-input'));
+  });
+
+  let groupCount = 0;
+  document.getElementById('add-merge-group-btn').addEventListener('click', () => {
+    groupCount++;
+    const div = document.createElement('div');
+    div.className = 'merge-group-item';
+    div.innerHTML = `
+      <div style="margin-bottom: 4px; font-weight: bold; font-size: 13px;">合并组 ${groupCount}</div>
+      <div class="merge-inputs-container">
+        <div><input type="date" class="merge-date-input date-input" style="margin-bottom: 4px;"></div>
+      </div>
+      <button type="button" class="btn-add btn-add-date" style="margin-top: 4px;">+ 添加日期</button>
+      <button type="button" class="btn-add btn-remove-group" style="margin-top: 4px; color: #c0392b;">删除该组</button>
+    `;
+    document.getElementById('merge-groups-container').appendChild(div);
+
+    initDateInput(div.querySelector('.date-input'));
+
+    const inputsContainer = div.querySelector('.merge-inputs-container');
+    div.querySelector('.btn-add-date').addEventListener('click', () => {
+      const row = document.createElement('div');
+      row.innerHTML = '<input type="date" class="merge-date-input date-input" style="margin-bottom: 4px;">';
+      inputsContainer.appendChild(row);
+      initDateInput(row.querySelector('.date-input'));
+    });
+    
+    div.querySelector('.btn-remove-group').addEventListener('click', () => {
+      div.remove();
+    });
+  });
+
+  // 页面加载时初始化所有现有的日期输入框
+  initDateInput(document.querySelectorAll('.date-input'));
+
+  /* ===================== 文件加载 ===================== */
+
+  async function loadFile(file) {
+    const buffer = await file.arrayBuffer();
+    const srcWb = new ExcelJS.Workbook();
+    await srcWb.xlsx.load(buffer);
+    return { name: file.name, srcWb };
+  }
+
+  async function processFile(file) {
+    const loaded = await loadFile(file);
+    const result = await currentTask.customProcess([loaded]);
+    
+    if (result.zipBlob) {
+      const url = URL.createObjectURL(result.zipBlob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = result.fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+    } else if (result.workbook) {
+      const buf = await result.workbook.xlsx.writeBuffer();
+      const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = currentTask.outputName(file.name);
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    return { files: 1, sheets: result.sheetCount, log: result.log || [] };
+  }
+
+  async function handleFiles(files) {
+    if (!currentTask) { setStatus('请先选择处理方式', 'err'); return; }
+    if (!files || files.length === 0) return;
+
+    const xlsxFiles = files.filter(f => /\.xlsx$/i.test(f.name));
+    if (xlsxFiles.length === 0) { setStatus('请选择 .xlsx 文件', 'err'); return; }
+
+    orderList.innerHTML = '';
+    orderTitle.style.display = 'none';
+
+    if (currentTask.multipleFiles) {
+      setStatus(`正在加载 ${xlsxFiles.length} 个文件…`);
+      const loaded = [];
+      const loadErrors = [];
+      for (const file of xlsxFiles) {
+        try {
+          loaded.push(await loadFile(file));
+        } catch (err) {
+          console.error(err);
+          loadErrors.push(`【${file.name}】读取失败：${err.message}`);
+        }
+      }
+      if (loaded.length === 0) {
+        setStatus('所有文件读取失败：\n' + loadErrors.join('\n'), 'err');
+        return;
+      }
+
+      try {
+        setStatus(`正在处理 ${loaded.length} 个文件…`);
+        const result = await currentTask.customProcess(loaded);
+        if (result.zipBlob) {
+          const url = URL.createObjectURL(result.zipBlob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = result.fileName;
+          a.click();
+          URL.revokeObjectURL(url);
+        } else {
+          await downloadWorkbook(result.workbook, currentTask.outputName());
+        }
+        const lines = [
+          `✅ 完成：成功处理 ${loaded.length} 个文件，生成 ${result.sheetCount} 个结果`,
+          ...(result.log || []),
+          ...loadErrors,
+        ];
+        setStatus(lines.join('\n'), loadErrors.length ? 'err' : 'ok');
+      } catch (err) {
+        console.error(err);
+        setStatus('❌ ' + err.message, 'err');
+      }
+      return;
+    }
+
+    let success = 0;
+    const errors = [];
+
+    for (let i = 0; i < xlsxFiles.length; i++) {
+      const file = xlsxFiles[i];
+      setStatus(`正在处理 ${i + 1}/${xlsxFiles.length}：${file.name}…`);
+      try {
+        const res = await processFile(file);
+        success++;
+        setStatus(`已处理 ${success} 个：${file.name}（生成 ${res.sheets} 个结果）`);
+        await new Promise(r => setTimeout(r, 400));
+      } catch (err) {
+        console.error(err);
+        errors.push(`【${file.name}】${err.message}`);
+      }
+    }
+
+    const lines = [`✅ 完成：成功 ${success} 个，失败 ${errors.length} 个`];
+    if (errors.length) lines.push(...errors);
+    if (xlsxFiles.length > 1) lines.push('若浏览器拦截连续下载，请在地址栏允许“多文件下载”。');
+    setStatus(lines.join('\n'), errors.length ? 'err' : 'ok');
+  }
+
+  fileInput.addEventListener('change', e => {
+    handleFiles(Array.from(e.target.files || []));
+    fileInput.value = '';
+  });
+
+  dropArea.addEventListener('click', () => fileInput.click());
+  dropArea.addEventListener('dragover', e => { e.preventDefault(); dropArea.classList.add('dragover'); });
+  dropArea.addEventListener('dragleave', () => dropArea.classList.remove('dragover'));
+  dropArea.addEventListener('drop', e => {
+    e.preventDefault();
+    dropArea.classList.remove('dragover');
+    handleFiles(Array.from(e.dataTransfer.files || []));
+  });
+
+})();
+</script>
+</body>
+</html>
