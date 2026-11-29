@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f5f6fa">
-<title>运营工具箱</title>
+<title>工具箱</title>
 <style>
   *,*::before,*::after{box-sizing:border-box}
   [hidden]{display:none!important}
@@ -206,7 +206,7 @@
     <div class="brand">
       <div class="logo">🧰</div>
       <div>
-        <h1>运营工具箱</h1>
+        <h1>工具箱</h1>
         <p>Excel 处理 · 一站式</p>
       </div>
     </div>
@@ -439,7 +439,7 @@
     homeView.hidden = false;
     toolView.hidden = true;
     searchWrap.hidden = false;
-    document.title = '运营工具箱';
+    document.title = '工具箱';
   }
 
   function showTool(id) {
@@ -458,7 +458,7 @@
     const holder = makeHolder(tool);
     holderMap.forEach((h, key) => { h.hidden = key !== id; });
 
-    document.title = tool.name + ' · 运营工具箱';
+    document.title = tool.name + ' · 工具箱';
   }
 
   function route() {
