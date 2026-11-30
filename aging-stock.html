@@ -265,10 +265,10 @@ document.getElementById('fileInput').addEventListener('change', function(e) {
 
         // 按库龄数值从大到小排序
         whsWithData.sort((a, b) => b.age - a.age);
-        // 提取排序后的仓库名，用逗号拼接
-        const overAgeWhStr = whsWithData.map(item => item.wh).join(', ');
+        // 提取排序后的仓库名及其库龄，用逗号拼接，如：CARL(184天), SAV01(122天)
+        const overAgeWhStr = whsWithData.map(item => `${item.wh}(${item.age}天)`).join(', ');
 
-        row.push(overAgeWhStr); // 宽表的【超库龄】列存入拼接好的仓库名
+        row.push(overAgeWhStr); // 宽表的【超库龄】列
         row.push('');
         wideData.push(row);
       });
@@ -288,6 +288,24 @@ document.getElementById('fileInput').addEventListener('change', function(e) {
         table2Data.push(r2);
       });
 
+      // 调整表1：第一行和第二行从第四列开始的内容互换（排除最后的超库龄列）
+      if (table1Data.length > 1) {
+        for (let i = 3; i < 3 + warehouses.length; i++) {
+          let temp = table1Data[0][i];
+          table1Data[0][i] = table1Data[1][i];
+          table1Data[1][i] = temp;
+        }
+      }
+
+      // 调整表2：第一行和第二行从第四列开始的内容互换（排除最后的直接清列）
+      if (table2Data.length > 1) {
+        for (let i = 3; i < 3 + warehouses.length; i++) {
+          let temp = table2Data[0][i];
+          table2Data[0][i] = table2Data[1][i];
+          table2Data[1][i] = temp;
+        }
+      }
+
       // 4. 生成并应用样式
       const wb = XLSX.utils.book_new();
       
@@ -297,7 +315,7 @@ document.getElementById('fileInput').addEventListener('change', function(e) {
       // 设置列宽
       wsWide['!cols'] = [{wch:20}, {wch:25}, {wch:20}];
       warehouses.forEach(() => { wsWide['!cols'].push({wch:8}, {wch:8}); });
-      wsWide['!cols'].push({wch:15}, {wch:10}); // 适度加宽超库龄列
+      wsWide['!cols'].push({wch:30}, {wch:10}); // 适度加宽超库龄列，以便展示更多信息
 
       // 定义样式
       const borderStyle = { style: "thin", color: { rgb: "D8DEE4" } };
@@ -346,7 +364,7 @@ document.getElementById('fileInput').addEventListener('change', function(e) {
       const ws1 = XLSX.utils.aoa_to_sheet(table1Data);
       ws1['!cols'] = [{wch:20},{wch:25},{wch:20}];
       warehouses.forEach(() => { ws1['!cols'].push({wch:8}); });
-      ws1['!cols'].push({wch:20}); // 加宽最后一列(超库龄列)
+      ws1['!cols'].push({wch:30}); // 加宽最后一列(超库龄列)
       XLSX.utils.book_append_sheet(wb, ws1, '表1(库龄列)');
       
       // --- Sheet 3: 表2 (库存列) ---
