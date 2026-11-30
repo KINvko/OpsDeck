@@ -266,7 +266,7 @@
 <body>
 
 <h1>物流查询数据处理</h1>
-<p></p>
+<p class="hint">选择一种处理方式，并上传文件。</p>
 
 <div class="tasks" id="taskList"></div>
 
@@ -287,7 +287,7 @@
       <label>任务4（补发订单）补发日期 <span style="color:#999; margin-left:4px;"></span>：<input type="date" id="date-override-补发订单" class="date-input"></label>
     </div>
     <div class="param-group" data-for="logistics-final">
-      <h4>物流商拆分表的排除创建时间（选填，可多个）</h4>
+      <h4>物流商拆分表/超7天表的排除创建时间（选填，可多个）</h4>
       <div id="exclude-dates-container">
         <div><input type="date" class="exclude-date-item date-input" style="margin-bottom: 5px;"></div>
       </div>
@@ -1141,7 +1141,7 @@
           return !excludeDateKeys.includes(dk);
         });
 
-        /* 4. 需求1：超7天及7天内按物流商分组 */
+        /* 4. 需求1：超7天及7天内按物流商分组（基于排除日期后的新表A） */
         const today = new Date();
         today.setUTCHours(0, 0, 0, 0);
         const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -1212,8 +1212,10 @@
         const sheet1DateKeys = [...sheet1ByDate.keys()].filter(k => k !== '未知日期');
         const primaryDateKeysSet = new Set(sheet1DateKeys);
 
+        // 注意：这里改为使用全量的 tableA，不再使用 tableAForAnalysis
+        // 这样后续的日对比表、按天表都不受排除日期影响
         const tableAByDate = new Map();
-        tableAForAnalysis.forEach(m => {
+        tableA.forEach(m => {
           const k = dateKey(m.get('创建时间'));
           if (k === '未知日期') return;
           if (!tableAByDate.has(k)) tableAByDate.set(k, []);
