@@ -134,7 +134,7 @@
     flex:none;
   }
 
-  /* ====== 原生日期控件防丑化（保持原有逻辑） ====== */
+  /* ====== 原生日期控件防丑化 ====== */
   .param-group label{
     display:flex;
     align-items:center;
@@ -162,11 +162,9 @@
     border-color:#aebbf5;
     box-shadow:0 0 0 3px rgba(79,110,247,.12);
   }
-  /* 隐藏未选中时的原生“yyyy/mm/日”乱码提示词 */
   .date-input:not(:focus):not(.has-value)::-webkit-datetime-edit{
     color:transparent;
   }
-  /* 聚焦或已有值时正常显示 */
   .date-input:focus::-webkit-datetime-edit,
   .date-input.has-value::-webkit-datetime-edit{
     color:#334155;
@@ -189,6 +187,21 @@
   }
   .btn-add:hover{background:#f4f7ff;border-color:#8fa4f5}
 
+  .btn-remove {
+    background: #fff;
+    color: #ef4444;
+    border: 1px dashed #fca5a5;
+    padding: 6px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 12px;
+    font-family: inherit;
+    font-weight: 500;
+    margin-left: 8px;
+    transition: background .16s, border-color .16s;
+  }
+  .btn-remove:hover { background: #fef2f2; border-color: #ef4444; }
+
   .merge-group-item{
     border:1px solid #e6eaf4;
     padding:14px 16px;
@@ -198,6 +211,12 @@
     box-shadow:0 1px 2px rgba(15,23,42,.03);
   }
   .merge-group-item input{margin-bottom:6px}
+  
+  .dynamic-row {
+    display: flex;
+    align-items: center;
+    margin-bottom: 8px;
+  }
 
   .drop{
     position:relative;
@@ -281,15 +300,17 @@
   <div class="params" id="params">
     <div class="param-group" data-for="multi-batch">
       <h4>日期覆盖（选填，点击图标选择日期，支持手动输入日期）</h4>
-      <label>任务1（三方仓）创建时间 <span style="color:#999; margin-left:4px;"></span>：<input type="date" id="date-override-三方仓" class="date-input"></label>
-      <label>任务2（eky）创建时间 <span style="color:#999; margin-left:4px;"></span>：<input type="date" id="date-override-eky" class="date-input"></label>
-      <label>任务3（dhl）创建时间 <span style="color:#999; margin-left:4px;"></span>：<input type="date" id="date-override-dhl" class="date-input"></label>
-      <label>任务4（补发订单）补发日期 <span style="color:#999; margin-left:4px;"></span>：<input type="date" id="date-override-补发订单" class="date-input"></label>
+      <label>任务1（三方仓）创建时间：<input type="date" id="date-override-三方仓" class="date-input"></label>
+      <label>任务2（eky）创建时间：<input type="date" id="date-override-eky" class="date-input"></label>
+      <label>任务3（dhl）创建时间：<input type="date" id="date-override-dhl" class="date-input"></label>
+      <label>任务4（补发订单）补发日期：<input type="date" id="date-override-补发订单" class="date-input"></label>
     </div>
     <div class="param-group" data-for="logistics-final">
       <h4>物流商拆分表/超7天表的排除创建时间（选填，可多个）</h4>
       <div id="exclude-dates-container">
-        <div><input type="date" class="exclude-date-item date-input" style="margin-bottom: 5px;"></div>
+        <div class="dynamic-row">
+          <input type="date" class="exclude-date-item date-input" style="margin-left:0;">
+        </div>
       </div>
       <button type="button" class="btn-add" id="add-exclude-btn">+ 添加排除日期</button>
 
@@ -342,7 +363,7 @@
     '环世 USCAEA02', '环世 USSAV01', '环世 USNJBW02', '环世 USTXHU01',
     '环世 USCOI03', '环世 USNJHM01(2)', '环世 USTXKT01', '环世 USNJSR01',
     '趣加-IL SinoHub-Chicago', '趣加-NJ&CA NJ02', '趣加CA',
-    'CPF_CA_US', 'SAA_GA_US',
+    'CPF_CA_US', 'SAA_GA_US', 'BLL_NJ_US',
     'KAISHINE店铺-美国 北美仓', '艾玛仕 美西Fontana仓', '森通四海海外仓 GA02',
   ];
 
@@ -574,126 +595,157 @@
     return ws;
   }
 
-  function buildLogisticsHeader(ws, logisticsList, startCol = 1) {
-    logisticsList.forEach((name, i) => {
-      const cell = ws.getCell(1, startCol + i);
-      cell.value = name;
-      styleHeaderCell(cell);
-      ws.getColumn(startCol + i).width = 20;
-    });
+  // 解析分表4的数据
+  function parseSheet4(ws) {
+      const blocks = {};
+      const rows = [];
+      for (let r = 1; r <= ws.rowCount; r++) {
+          const row = [];
+          for (let c = 1; c <= ws.columnCount; c++) {
+              row.push(toPlainValue(ws.getRow(r).getCell(c).value));
+          }
+          rows.push(row);
+      }
+      for (let i = 0; i < rows.length; i++) {
+          const row = rows[i];
+          if (row[0] === '发货日期') {
+              const headRow = row;
+              const dataRow = rows[i + 1] || [];
+              const dateStr = formatDate(dataRow[0], 'YYYY/MM/DD');
+              const k = dateStr ? dateKey(dateStr) : 'COMPARISON_HEADER';
+              blocks[k] = {
+                  head: headRow,
+                  data: dataRow,
+                  dateStr: dateStr
+              };
+          }
+      }
+      return blocks;
   }
 
-  function buildDailyStatSheet(wb, sheetName, logisticsList, aRows, dateA) {
+  // 动态构建等待揽收表
+  function buildDynamicWaitSheet(wb, sheetName, block, counts) {
     const ws = wb.addWorksheet(sheetName);
     
-    // 第一行表头
-    const extraHeaders = ['发货日期', '查询日期', '相差天数', ''];
-    extraHeaders.forEach((h, i) => {
+    if (!block) {
+      block = {
+        head: ['发货日期', '查询日期', '相差天数', '', ...DEFAULT_LOGISTICS],
+        data: ['', '', '', '', ...DEFAULT_LOGISTICS.map(() => '')],
+        dateStr: ''
+      };
+    }
+    
+    block.head.forEach((v, i) => {
       const cell = ws.getCell(1, i + 1);
-      cell.value = h;
+      cell.value = v;
       styleHeaderCell(cell);
-      ws.getColumn(i + 1).width = 15;
+      ws.getColumn(i + 1).width = 18;
     });
-    buildLogisticsHeader(ws, logisticsList, 5);
+    
+    block.data.forEach((v, i) => {
+      ws.getCell(2, i + 1).value = v;
+      if (i === 0 || i === 1) ws.getColumn(i+1).numFmt = 'yyyy/mm/dd';
+    });
 
-    // 日期计算
-    const dateB = formatDate(new Date(), 'YYYY/MM/DD');
-    const dA = parseDateOnly(dateA);
-    const dB = parseDateOnly(dateB);
-    const diffDays = Math.round((dB.getTime() - dA.getTime()) / (24 * 3600 * 1000));
-
-    // 第二行
-    ws.getCell(2, 1).value = toExcelSerial(dateA);
-    ws.getCell(2, 2).value = toExcelSerial(dateB);
-    ws.getCell(2, 3).value = diffDays;
-    ws.getCell(2, 4).value = '未发出';
+    // 第三行第一列：和第二行第一列相同
+    ws.getCell(3, 1).value = ws.getCell(2, 1).value;
     ws.getColumn(1).numFmt = 'yyyy/mm/dd';
+
+    // 第三行第二列：当日日期
+    const dateB = formatDate(new Date(), 'YYYY/MM/DD');
+    ws.getCell(3, 2).value = toExcelSerial(dateB);
     ws.getColumn(2).numFmt = 'yyyy/mm/dd';
 
-    const counts = new Map();
-    aRows.forEach(m => {
-      const k = String(m.get('物流商') || '').trim();
-      counts.set(k, (counts.get(k) || 0) + 1);
-    });
-    logisticsList.forEach((name, i) => {
-      const v = counts.get(name) || 0;
-      if (v > 0) ws.getCell(2, i + 5).value = v;
-    });
+    // 第三行第三列：相差天数
+    let diffDays = '';
+    if (block.dateStr) {
+        const dA = parseDateOnly(block.dateStr);
+        const dB = parseDateOnly(dateB);
+        if (dA && dB) {
+            diffDays = Math.round((dB.getTime() - dA.getTime()) / (24 * 3600 * 1000));
+        }
+    }
+    ws.getCell(3, 3).value = diffDays;
 
-    // 第三行
-    ws.getCell(3, 4).value = '发货率';
+    // 第三行第四列：未发出
+    ws.getCell(3, 4).value = '未发出';
+    // 第四行第四列：发货率
+    ws.getCell(4, 4).value = '发货率';
+    
+    for (let i = 4; i < block.head.length; i++) {
+      const name = String(block.head[i] ?? '').trim();
+      if (!name || name === '总单量' || name === '未发出' || name === '发货率') continue;
+      
+      const vA = counts.get(name) || 0;
+      const v1 = Number(block.data[i]) || 0;
+      
+      if (vA > 0) ws.getCell(3, i + 1).value = vA;
+      
+      if (v1 > 0 && vA > 0) {
+        const cell = ws.getCell(4, i + 1);
+        cell.value = Math.round((vA / v1) * 1000) / 1000;
+        cell.numFmt = '0.000';
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      }
+    }
   }
 
-  function buildComparisonSheet(wb, sheetName, logisticsList, s1Rows, aRows, dateA) {
+  // 动态构建日对比表
+  function buildDynamicComparisonSheet(wb, sheetName, block, totalCounts, unissuedCounts, dateA) {
     const ws = wb.addWorksheet(sheetName);
     
-    // 第一行表头
-    const extraHeaders = ['发货日期', '查询日期', '相差天数', ''];
-    extraHeaders.forEach((h, i) => {
+    if (!block) {
+      block = {
+        head: ['发货日期', '查询日期', '相差天数', '', ...DEFAULT_LOGISTICS]
+      };
+    }
+    
+    block.head.forEach((v, i) => {
       const cell = ws.getCell(1, i + 1);
-      cell.value = h;
+      cell.value = v;
       styleHeaderCell(cell);
-      ws.getColumn(i + 1).width = 15;
+      ws.getColumn(i + 1).width = 18;
     });
-    buildLogisticsHeader(ws, logisticsList, 5);
 
-    // 日期计算
     const dateB = formatDate(new Date(), 'YYYY/MM/DD');
     const dA = parseDateOnly(dateA);
     const dB = parseDateOnly(dateB);
     const diffDays = Math.round((dB.getTime() - dA.getTime()) / (24 * 3600 * 1000));
 
-    // 第二行：总单量
     ws.getCell(2, 4).value = '总单量';
-    const c1 = new Map();
-    s1Rows.forEach(m => {
-      const k = String(m.get('物流商') || '').trim();
-      c1.set(k, (c1.get(k) || 0) + 1);
-    });
-    logisticsList.forEach((name, i) => {
-      const v1 = c1.get(name) || 0;
-      if (v1 > 0) ws.getCell(2, i + 5).value = v1;
-    });
 
-    // 第三行：未发出
     ws.getCell(3, 1).value = toExcelSerial(dateA);
     ws.getCell(3, 2).value = toExcelSerial(dateB);
     ws.getCell(3, 3).value = diffDays;
     ws.getCell(3, 4).value = '未发出';
     ws.getColumn(1).numFmt = 'yyyy/mm/dd';
     ws.getColumn(2).numFmt = 'yyyy/mm/dd';
-    
-    const cA = new Map();
-    aRows.forEach(m => {
-      const k = String(m.get('物流商') || '').trim();
-      cA.set(k, (cA.get(k) || 0) + 1);
-    });
-    logisticsList.forEach((name, i) => {
-      const vA = cA.get(name) || 0;
-      if (vA > 0) ws.getCell(3, i + 5).value = vA;
-    });
 
-    // 第四行：发货率
     ws.getCell(4, 4).value = '发货率';
-    logisticsList.forEach((name, i) => {
-      const v1 = c1.get(name) || 0;
-      const vA = cA.get(name) || 0;
+
+    for (let i = 4; i < block.head.length; i++) {
+      const name = String(block.head[i] ?? '').trim();
+      if (!name || name === '总单量' || name === '未发出' || name === '发货率') continue;
+      
+      const vA = unissuedCounts.get(name) || 0;
+      const v1 = totalCounts.get(name) || 0;
+      
+      if (v1 > 0) ws.getCell(2, i + 1).value = v1;
+      if (vA > 0) ws.getCell(3, i + 1).value = vA;
+
       if (v1 > 0) {
-        const cell = ws.getCell(4, i + 5);
+        const cell = ws.getCell(4, i + 1);
         if (vA === 0) {
           cell.value = '全发出';
-          cell.fill = {
-            type: 'pattern', pattern: 'solid',
-            fgColor: { argb: YELLOW_ARGB }, bgColor: { argb: YELLOW_ARGB },
-          };
-          cell.alignment = { horizontal: 'center', vertical: 'middle' }; // 居中显示
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: YELLOW_ARGB }, bgColor: { argb: YELLOW_ARGB } };
+          cell.alignment = { horizontal: 'center', vertical: 'middle' };
         } else {
           cell.value = Math.round((vA / v1) * 1000) / 1000;
           cell.numFmt = '0.000';
           cell.alignment = { horizontal: 'center', vertical: 'middle' };
         }
       }
-    });
+    }
   }
 
   /* ===================== 子任务处理器 ===================== */
@@ -1024,7 +1076,7 @@
     {
       id: 'logistics-final',
       name: '第二步：物流查询收尾',
-      description: '处理 Sheet1：三方仓今日数据表/2：三方仓需物流状态判断数据表/3：自建仓需物流状态判断数据表。输出结果：存在异常的订单表、等待揽收数据表、今日各物流商等待揽收表、每日发货时效表',
+      description: '处理 Sheet1：三方仓今日数据表/2：三方仓需物流状态判断数据表/3：自建仓需物流状态判断数据表/4：日期对比模板表。输出结果：存在异常的订单表、等待揽收数据表、今日各物流商等待揽收表、每日发货时效表',
       outputName: () => `物流查询收尾_打包_${nowStamp()}.zip`,
       customProcess: async (loaded) => {
         const { srcWb } = loaded[0];
@@ -1057,13 +1109,19 @@
           if (groupDates.length > 0) customMergeGroups.push(groupDates);
         });
 
-        let logisticsList = [];
+        // 解析 Sheet4
+        let sheet4Blocks = {};
         const s4 = srcWb.getWorksheet('Sheet4') || srcWb.worksheets[3];
         if (s4) {
+          sheet4Blocks = parseSheet4(s4);
+        }
+
+        let logisticsList = [];
+        if (s4) {
           const row = s4.getRow(1);
-          for (let c = 1; c <= s4.columnCount; c++) {
+          for (let c = 5; c <= s4.columnCount; c++) {
             const v = row.getCell(c).value;
-            if (v !== null && v !== undefined && String(v).trim() !== '') {
+            if (v !== null && v !== undefined && String(v).trim() !== '' && v !== '总单量' && v !== '未发出' && v !== '发货率') {
               logisticsList.push(String(v).trim());
             }
           }
@@ -1212,8 +1270,7 @@
         const sheet1DateKeys = [...sheet1ByDate.keys()].filter(k => k !== '未知日期');
         const primaryDateKeysSet = new Set(sheet1DateKeys);
 
-        // 注意：这里改为使用全量的 tableA，不再使用 tableAForAnalysis
-        // 这样后续的日对比表、按天表都不受排除日期影响
+        // 这里改为使用全量的 tableA
         const tableAByDate = new Map();
         tableA.forEach(m => {
           const k = dateKey(m.get('创建时间'));
@@ -1230,12 +1287,23 @@
             if (primaryDateKeysSet.has(dateK)) aRowsForPrimary.push(...rows);
           });
 
+          const totalCounts = new Map();
+          s1RowsAll.forEach(m => {
+            const k = String(m.get('物流商') || '').trim();
+            totalCounts.set(k, (totalCounts.get(k) || 0) + 1);
+          });
+          const unissuedCounts = new Map();
+          aRowsForPrimary.forEach(m => {
+            const k = String(m.get('物流商') || '').trim();
+            unissuedCounts.set(k, (unissuedCounts.get(k) || 0) + 1);
+          });
+
           let comparisonDateStr = sheet1DateKeys[0];
           if (sheet1DateKeys.length > 1) comparisonDateStr = `${sheet1DateKeys[0]}等${sheet1DateKeys.length}天`;
 
           const wsName = sanitizeSheetName(`日对比_${comparisonDateStr}`, usedNames);
-          // 传入日期靠前的那一天
-          buildComparisonSheet(outWb, wsName, logisticsList, s1RowsAll, aRowsForPrimary, sheet1DateKeys[0]);
+          const compBlock = sheet4Blocks['COMPARISON_HEADER'];
+          buildDynamicComparisonSheet(outWb, wsName, compBlock, totalCounts, unissuedCounts, sheet1DateKeys[0]);
           sheetCount++;
         }
 
@@ -1259,8 +1327,15 @@
           if (groupRows.length > 0) {
             const dateNames = validDates.map(k => k.replace(/-/g, '')).join('_');
             const wsName = sanitizeSheetName(`等待揽收_合并_${dateNames}`, usedNames);
-            // 传入合并组中日期靠前的那一天
-            buildDailyStatSheet(outWb, wsName, logisticsList, groupRows, validDates[0]);
+            
+            const unissuedCounts = new Map();
+            groupRows.forEach(m => {
+              const k = String(m.get('物流商') || '').trim();
+              unissuedCounts.set(k, (unissuedCounts.get(k) || 0) + 1);
+            });
+            
+            const block = sheet4Blocks[validDates[0]];
+            buildDynamicWaitSheet(outWb, wsName, block, unissuedCounts);
             sheetCount++;
           }
         }
@@ -1269,8 +1344,15 @@
           if (processedDates.has(dateK)) continue;
           if (aRows.length === 0) continue;
           const wsName = sanitizeSheetName(`等待揽收按天_${dateK}`, usedNames);
-          // 传入独立的日期
-          buildDailyStatSheet(outWb, wsName, logisticsList, aRows, dateK);
+          
+          const unissuedCounts = new Map();
+          aRows.forEach(m => {
+            const k = String(m.get('物流商') || '').trim();
+            unissuedCounts.set(k, (unissuedCounts.get(k) || 0) + 1);
+          });
+
+          const block = sheet4Blocks[dateK];
+          buildDynamicWaitSheet(outWb, wsName, block, unissuedCounts);
           sheetCount++;
         }
 
@@ -1351,9 +1433,14 @@
   /* ===================== 动态控件 ===================== */
   document.getElementById('add-exclude-btn').addEventListener('click', () => {
     const div = document.createElement('div');
-    div.innerHTML = '<input type="date" class="exclude-date-item date-input" style="margin-bottom: 5px;">';
+    div.className = 'dynamic-row';
+    div.innerHTML = `
+      <input type="date" class="exclude-date-item date-input" style="margin-left: 0;">
+      <button type="button" class="btn-remove">删除</button>
+    `;
     document.getElementById('exclude-dates-container').appendChild(div);
     initDateInput(div.querySelector('.date-input'));
+    div.querySelector('.btn-remove').addEventListener('click', () => div.remove());
   });
 
   let groupCount = 0;
@@ -1364,7 +1451,10 @@
     div.innerHTML = `
       <div style="margin-bottom: 4px; font-weight: bold; font-size: 13px;">合并组 ${groupCount}</div>
       <div class="merge-inputs-container">
-        <div><input type="date" class="merge-date-input date-input" style="margin-bottom: 4px;"></div>
+        <div class="dynamic-row">
+          <input type="date" class="merge-date-input date-input" style="margin-left: 0;">
+          <button type="button" class="btn-remove">删除</button>
+        </div>
       </div>
       <button type="button" class="btn-add btn-add-date" style="margin-top: 4px;">+ 添加日期</button>
       <button type="button" class="btn-add btn-remove-group" style="margin-top: 4px; color: #c0392b;">删除该组</button>
@@ -1376,11 +1466,21 @@
     const inputsContainer = div.querySelector('.merge-inputs-container');
     div.querySelector('.btn-add-date').addEventListener('click', () => {
       const row = document.createElement('div');
-      row.innerHTML = '<input type="date" class="merge-date-input date-input" style="margin-bottom: 4px;">';
+      row.className = 'dynamic-row';
+      row.innerHTML = `
+        <input type="date" class="merge-date-input date-input" style="margin-left: 0;">
+        <button type="button" class="btn-remove">删除</button>
+      `;
       inputsContainer.appendChild(row);
       initDateInput(row.querySelector('.date-input'));
+      row.querySelector('.btn-remove').addEventListener('click', () => row.remove());
     });
     
+    // 绑定第一行的删除按钮
+    div.querySelector('.merge-inputs-container .btn-remove').addEventListener('click', (e) => {
+      e.target.parentElement.remove();
+    });
+
     div.querySelector('.btn-remove-group').addEventListener('click', () => {
       div.remove();
     });
