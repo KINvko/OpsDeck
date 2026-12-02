@@ -485,7 +485,7 @@ $('run').onclick = async () => {
     applyDeduction(getWS(wb5, 'EKY-补发库存'), countA);
     applyDeduction(getWS(wb5, 'EKY-发货库存'), countB);
 
-    /* 步骤 3 & 4：趣加库存 */
+    /* 步骤 3 & 4：趣加库存 (此处条码映射已实现全动态抓取，无需改代码) */
     const wsQ = getWS(wb5, '趣加库存');
     clearSheet(wsQ);
     wsQ.getCell(1, 1).value = '趣加NJ仓'; wsQ.getCell(1, 9).value = '趣加W3';
@@ -504,7 +504,7 @@ $('run').onclick = async () => {
     }
 
     const ws3a = getWS(wb3, 'Sheet1') || wb3.worksheets[0];
-    const ws3b = wb3.worksheets[1];
+    const ws3b = wb3.worksheets[1]; // 动态读取第二个sheet作为映射
     const barToSku = {};
     if (ws3b) {
       for (let r = 1; r <= (ws3b.rowCount || 0); r++) {
@@ -526,19 +526,6 @@ $('run').onclick = async () => {
     }
 
     /* 步骤 5：源表与目标表双向对称清洗，绝对匹配与单例染色 */
-    const oldReport = getWS(wb5, '核对数据');
-    if (oldReport) wb5.removeWorksheet(oldReport.id);
-    const wsReport = wb5.addWorksheet('核对数据');
-    wsReport.columns = [
-      { header: '所属工作表', key: 'sheet', width: 20 },
-      { header: '目标表原SKU', key: 'tOrig', width: 25 },
-      { header: '目标表清洗后', key: 'tClean', width: 25 },
-      { header: '源表匹配到的原SKU', key: 'sOrig', width: 25 },
-      { header: '源表清洗后', key: 'sClean', width: 25 },
-      { header: '读取的值', key: 'value', width: 15 },
-      { header: '最终标色', key: 'color', width: 15 }
-    ];
-
     const cM_target = findCol(wsM, 1, '海外仓可售');
     if (cM_target < 0) {
       log(`❌ 源表未找到【海外仓可售】列，跳过上色。`, 'err');
@@ -549,8 +536,6 @@ $('run').onclick = async () => {
         const cleaned = cleanSku(origSku);
         if (cleaned) {
           skuToData[cleaned] = {
-            origSku: origSku,
-            cleanSku: cleaned,
             val: cellNum(wsM.getCell(r, cM_target))
           };
         }
@@ -571,38 +556,16 @@ $('run').onclick = async () => {
           const matchedData = skuToData[tCleanSku];
           
           let isZero = false;
-          let displayVal = '未找到';
-          let sOrig = '';
-          let sClean = '';
-
           if (matchedData === undefined || Math.abs(matchedData.val) < 0.0001) {
             isZero = true;
-            if (matchedData !== undefined) {
-              displayVal = matchedData.val;
-              sOrig = matchedData.origSku;
-              sClean = matchedData.cleanSku;
-            }
             red++;
           } else {
             isZero = false;
-            displayVal = matchedData.val;
-            sOrig = matchedData.origSku;
-            sClean = matchedData.cleanSku;
             black++;
           }
 
           // 单例染色：彻底解决WPS多色问题
           applyFontColor(skuCell, isZero);
-
-          wsReport.addRow({
-            sheet: sheetName,
-            tOrig: `[${tOrigSku}]`,
-            tClean: tCleanSku,
-            sOrig: sOrig ? `[${sOrig}]` : '无',
-            sClean: sClean || '无',
-            value: displayVal,
-            color: isZero ? '红色' : '黑色'
-          });
         }
         log(`【${sheetName}】处理完成 → 红:${red} 黑:${black}`, 'ok');
       }
@@ -627,7 +590,7 @@ $('run').onclick = async () => {
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 3000);
 
-    log('✅ 已生成：' + fname + ' (请查看核对数据)', 'ok');
+    log('✅ 已生成：' + fname, 'ok');
 
   } catch (e) {
     console.error(e);
