@@ -891,7 +891,7 @@
       dateFormat: 'YYYY/MM/DD',
       expressColumns: { channel: '物流渠道', tracking: '补发追踪号' },
       generators: { '物流渠道': () => 'Fedex' },
-      filterRows: ({ get }) => String(get('发货方式') ?? '').includes('手工订单'),
+      filterRows: ({ get }) => String(get('发货方式') ?? '').includes('手工'),
     },
   ];
 
@@ -1229,7 +1229,7 @@
           { name: '森通',                match: s => s.includes('森通') },
           { name: 'KAISHINE店铺',        match: s => s.includes('KAISHINE') },
           { name: '艾玛仕',              match: s => s.includes('艾玛仕') },
-          { name: 'CPF_CA_US+SAA_GA_US', match: s => s.includes('CPF_CA_US') || s.includes('SAA_GA_US') },
+          { name: '运去哪', match: s => s.includes('CPF_CA_US') || s.includes('SAA_GA_US') || s.includes('BLL_NJ_US') },
         ];
 
         const groupBuckets = new Map();

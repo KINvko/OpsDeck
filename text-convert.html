@@ -1,203 +1,257 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>数据快速转换工具</title>
-<style>
-  *,*::before,*::after{box-sizing:border-box}
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>数据快速转换工具</title>
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
 
-  :root{
-    --bg:#f5f6fa;
-    --surface:#ffffff;
-    --text:#0f172a;
-    --muted:#64748b;
-    --line:#e8ebf2;
-    --brand:#4f6ef7;
-    --ok:#10b981;
-  }
+      :root {
+        --bg: #f5f6fa;
+        --surface: #ffffff;
+        --text: #0f172a;
+        --muted: #64748b;
+        --line: #e8ebf2;
+        --brand: #4f6ef7;
+        --ok: #10b981;
+      }
 
-  body{
-    margin:0;
-    min-height:100vh;
-    padding:40px 20px;
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    color:var(--text);
-    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
-    -webkit-font-smoothing:antialiased;
-    background:
-      radial-gradient(760px 420px at 10% -10%, #e9edff 0%, rgba(233,237,255,0) 60%),
-      radial-gradient(700px 400px at 100% 0%, #e2f7ff 0%, rgba(226,247,255,0) 58%),
-      var(--bg);
-  }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        padding: 40px 20px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--text);
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        background:
+          radial-gradient(
+            760px 420px at 10% -10%,
+            #e9edff 0%,
+            rgba(233, 237, 255, 0) 60%
+          ),
+          radial-gradient(
+            700px 400px at 100% 0%,
+            #e2f7ff 0%,
+            rgba(226, 247, 255, 0) 58%
+          ),
+          var(--bg);
+      }
 
-  .container{
-    width:100%;
-    max-width:640px;
-    background:var(--surface);
-    border:1px solid #eceff6;
-    border-radius:20px;
-    padding:34px 34px 30px;
-    box-shadow:0 2px 6px rgba(15,23,42,.04), 0 24px 50px -20px rgba(15,23,42,.16);
-  }
+      .container {
+        width: 100%;
+        max-width: 640px;
+        background: var(--surface);
+        border: 1px solid #eceff6;
+        border-radius: 20px;
+        padding: 34px 34px 30px;
+        box-shadow:
+          0 2px 6px rgba(15, 23, 42, 0.04),
+          0 24px 50px -20px rgba(15, 23, 42, 0.16);
+      }
 
-  h2{
-    margin:0 0 8px;
-    font-size:19px;
-    font-weight:700;
-    letter-spacing:-.2px;
-    display:flex;
-    align-items:center;
-    gap:10px;
-  }
-  h2::before{
-    content:"✂️";
-    width:40px;height:40px;flex:none;
-    display:grid;place-items:center;
-    font-size:19px;line-height:1;
-    border-radius:12px;
-    background:linear-gradient(135deg,#eefaf4,#d9f7ea);
-    box-shadow:inset 0 0 0 1px rgba(16,185,129,.18);
-  }
+      h2 {
+        margin: 0 0 8px;
+        font-size: 19px;
+        font-weight: 700;
+        letter-spacing: -0.2px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      h2::before {
+        content: "✂️";
+        width: 40px;
+        height: 40px;
+        flex: none;
+        display: grid;
+        place-items: center;
+        font-size: 19px;
+        line-height: 1;
+        border-radius: 12px;
+        background: linear-gradient(135deg, #eefaf4, #d9f7ea);
+        box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.18);
+      }
 
-  p{
-    margin:0 0 18px;
-    font-size:13px;
-    color:var(--muted);
-    line-height:1.7;
-  }
+      p {
+        margin: 0 0 18px;
+        font-size: 13px;
+        color: var(--muted);
+        line-height: 1.7;
+      }
 
-  textarea{
-    width:100%;
-    height:150px;
-    padding:14px 16px;
-    margin-bottom:16px;
-    font-size:13px;
-    line-height:1.7;
-    font-family:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
-    color:#1e293b;
-    background:#f8fafc;
-    border:1px solid #e4e9f4;
-    border-radius:12px;
-    resize:vertical;
-    outline:none;
-    transition:background .16s,border-color .16s,box-shadow .16s;
-  }
-  textarea::placeholder{color:#a8b1c2}
-  textarea:focus{
-    background:#fff;
-    border-color:#aebbf5;
-    box-shadow:0 0 0 3px rgba(79,110,247,.12);
-  }
-  textarea[readonly]{
-    background:#f7f9fe;
-    color:#334155;
-    cursor:default;
-  }
+      textarea {
+        width: 100%;
+        height: 150px;
+        padding: 14px 16px;
+        margin-bottom: 16px;
+        font-size: 13px;
+        line-height: 1.7;
+        font-family:
+          "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+        color: #1e293b;
+        background: #f8fafc;
+        border: 1px solid #e4e9f4;
+        border-radius: 12px;
+        resize: vertical;
+        outline: none;
+        transition:
+          background 0.16s,
+          border-color 0.16s,
+          box-shadow 0.16s;
+      }
+      textarea::placeholder {
+        color: #a8b1c2;
+      }
+      textarea:focus {
+        background: #fff;
+        border-color: #aebbf5;
+        box-shadow: 0 0 0 3px rgba(79, 110, 247, 0.12);
+      }
+      textarea[readonly] {
+        background: #f7f9fe;
+        color: #334155;
+        cursor: default;
+      }
 
-  .actions{
-    display:flex;
-    flex-wrap:wrap;
-    gap:10px;
-    margin-bottom:4px;
-  }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 4px;
+      }
 
-  button{
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    gap:6px;
-    padding:10px 20px;
-    font-size:13.5px;
-    font-family:inherit;
-    font-weight:600;
-    border:none;
-    border-radius:10px;
-    cursor:pointer;
-    transition:transform .16s,box-shadow .16s,filter .16s;
-    user-select:none;
-  }
-  button:active{transform:translateY(1px)}
+      button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 10px 20px;
+        font-size: 13.5px;
+        font-family: inherit;
+        font-weight: 600;
+        border: none;
+        border-radius: 10px;
+        cursor: pointer;
+        transition:
+          transform 0.16s,
+          box-shadow 0.16s,
+          filter 0.16s;
+        user-select: none;
+      }
+      button:active {
+        transform: translateY(1px);
+      }
 
-  .btn-primary{
-    color:#fff;
-    background:linear-gradient(135deg,#6d84f8,#4f6ef7);
-    box-shadow:0 10px 22px -8px rgba(79,110,247,.6);
-  }
-  .btn-primary:hover{
-    transform:translateY(-1px);
-    box-shadow:0 14px 26px -8px rgba(79,110,247,.65);
-    filter:saturate(1.06);
-  }
+      .btn-primary {
+        color: #fff;
+        background: linear-gradient(135deg, #6d84f8, #4f6ef7);
+        box-shadow: 0 10px 22px -8px rgba(79, 110, 247, 0.6);
+      }
+      .btn-primary:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 14px 26px -8px rgba(79, 110, 247, 0.65);
+        filter: saturate(1.06);
+      }
 
-  .btn-success{
-    color:#fff;
-    background:linear-gradient(135deg,#34d399,#10b981);
-    box-shadow:0 10px 22px -8px rgba(16,185,129,.6);
-  }
-  .btn-success:hover{
-    transform:translateY(-1px);
-    box-shadow:0 14px 26px -8px rgba(16,185,129,.65);
-    filter:saturate(1.06);
-  }
+      .btn-success {
+        color: #fff;
+        background: linear-gradient(135deg, #34d399, #10b981);
+        box-shadow: 0 10px 22px -8px rgba(16, 185, 129, 0.6);
+      }
+      .btn-success:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 14px 26px -8px rgba(16, 185, 129, 0.65);
+        filter: saturate(1.06);
+      }
 
-  .label-out{
-    margin:6px 0 8px;
-    font-size:13px;
-    font-weight:600;
-    color:#334155;
-    display:flex;
-    align-items:center;
-    gap:7px;
-  }
-  .label-out::before{
-    content:"";
-    width:6px;height:6px;border-radius:50%;
-    background:linear-gradient(135deg,#34d399,#10b981);
-    flex:none;
-  }
+      .label-out {
+        margin: 6px 0 8px;
+        font-size: 13px;
+        font-weight: 600;
+        color: #334155;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+      .label-out::before {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #34d399, #10b981);
+        flex: none;
+      }
 
-  @media (max-width:520px){
-    body{padding:20px 12px}
-    .container{padding:24px 18px 22px;border-radius:16px}
-    h2{font-size:16.5px}
-    h2::before{width:34px;height:34px;font-size:16px}
-    .actions button{flex:1}
-  }
-</style>
-</head>
-<body>
+      @media (max-width: 520px) {
+        body {
+          padding: 20px 12px;
+        }
+        .container {
+          padding: 24px 18px 22px;
+          border-radius: 16px;
+        }
+        h2 {
+          font-size: 16.5px;
+        }
+        h2::before {
+          width: 34px;
+          height: 34px;
+          font-size: 16px;
+        }
+        .actions button {
+          flex: 1;
+        }
+      }
+    </style>
+  </head>
+  <body>
     <div class="container">
-        <h2>多行数据 ➜ 单行空格分隔</h2>
-        <p>在下方输入或粘贴多行数据：</p>
-        <textarea id="input" placeholder="例如：
+      <h2>多行数据 ➜ 单行空格分隔</h2>
+      <p>在下方输入或粘贴多行数据：</p>
+      <textarea
+        id="input"
+        placeholder="例如：
 119115653382758
-111-5386767-1052229"></textarea>
-        <div class="actions">
-            <button class="btn-primary" onclick="convert()">转换</button>
-            <button class="btn-success" onclick="copy()">复制结果</button>
-        </div>
-        <p class="label-out">转换结果：</p>
-        <textarea id="output" readonly></textarea>
+111-5386767-1052229"
+      ></textarea>
+      <div class="actions">
+        <button class="btn-primary" onclick="convert()">转换</button>
+        <button class="btn-success" onclick="copy()">复制结果</button>
+      </div>
+      <p class="label-out">转换结果：</p>
+      <textarea id="output" readonly></textarea>
     </div>
 
     <script>
-        function convert() {
-            const input = document.getElementById('input').value;
-            // 按换行符分割，过滤掉空行，然后用空格连接
-            const lines = input.split(/[\r\n]+/).filter(line => line.trim() !== '');
-            document.getElementById('output').value = lines.join(' ');
-        }
+      function convert() {
+        const input = document.getElementById("input").value;
+        // 按换行符分割，过滤掉空行，然后用空格连接
+        const lines = input
+          .split(/[\r\n]+/)
+          .filter((line) => line.trim() !== "");
+        document.getElementById("output").value = lines.join(" ");
+      }
 
-        function copy() {
-            const output = document.getElementById('output');
-            if (!output.value) { alert('没有内容可复制'); return; }
-            output.select();
-            document.execCommand('copy');
-            alert('已复制到剪贴板！');
+      function copy() {
+        const output = document.getElementById("output");
+        if (!output.value) {
+          alert("没有内容可复制");
+          return;
         }
+        output.select();
+        document.execCommand("copy");
+        alert("已复制到剪贴板！");
+      }
     </script>
-</body>
+  </body>
 </html>

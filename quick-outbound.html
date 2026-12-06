@@ -1,0 +1,1390 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>订单出库单信息补全工具</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      :root {
+        --bg: #f1f5f9;
+        --card: #fff;
+        --primary: #2563eb;
+        --primary-2: #4f46e5;
+        --text: #0f172a;
+        --muted: #64748b;
+        --border: #e2e8f0;
+        --ok: #10b981;
+        --err: #ef4444;
+        --warn: #f59e0b;
+      }
+      body {
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+        background: var(--bg);
+        background-image:
+          radial-gradient(circle at 15% -5%, #e0e7ff 0%, transparent 45%),
+          radial-gradient(circle at 95% 5%, #dbeafe 0%, transparent 42%);
+        background-attachment: fixed;
+        min-height: 100vh;
+        color: var(--text);
+        padding: 32px 20px 80px;
+        -webkit-font-smoothing: antialiased;
+      }
+      .app {
+        max-width: 1180px;
+        margin: 0 auto;
+      }
+
+      /* ---------- Header ---------- */
+      header {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        margin-bottom: 22px;
+      }
+      .logo {
+        width: 52px;
+        height: 52px;
+        border-radius: 15px;
+        flex: none;
+        background: linear-gradient(135deg, #2563eb, #4f46e5);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 26px;
+        box-shadow: 0 10px 24px -10px rgba(37, 99, 235, 0.85);
+      }
+      header h1 {
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: -0.3px;
+      }
+      header p {
+        font-size: 13.5px;
+        color: var(--muted);
+        margin-top: 4px;
+      }
+
+      /* ---------- Lib status ---------- */
+      .lib-status {
+        display: none;
+        align-items: center;
+        gap: 10px;
+        font-size: 13px;
+        font-weight: 500;
+        padding: 10px 16px;
+        border-radius: 11px;
+        margin-bottom: 18px;
+        background: #fff;
+        border: 1px solid var(--border);
+      }
+      .lib-status.show {
+        display: flex;
+      }
+      .lib-status.loading {
+        color: #475569;
+      }
+      .lib-status.ok {
+        color: #047857;
+        background: #ecfdf5;
+        border-color: #a7f3d0;
+      }
+      .lib-status.err {
+        color: #b91c1c;
+        background: #fef2f2;
+        border-color: #fecaca;
+      }
+      .spinner {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        flex: none;
+        border: 2px solid #cbd5e1;
+        border-top-color: var(--primary);
+        animation: spin 0.7s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      /* ---------- Channels ---------- */
+      .channels {
+        display: flex;
+        gap: 12px;
+        margin-bottom: 20px;
+        flex-wrap: wrap;
+      }
+      .channel {
+        flex: 1;
+        min-width: 210px;
+        background: #fff;
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 14px 18px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 13px;
+        transition: 0.18s;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+      }
+      .channel:hover {
+        border-color: #bfdbfe;
+      }
+      .channel.active {
+        border-color: var(--primary);
+        background: #eff6ff;
+        box-shadow:
+          0 0 0 3px rgba(37, 99, 235, 0.1),
+          0 10px 24px -18px rgba(37, 99, 235, 0.6);
+      }
+      .ch-radio {
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        flex: none;
+        border: 2px solid #cbd5e1;
+        background: #fff;
+        position: relative;
+        transition: 0.18s;
+      }
+      .channel.active .ch-radio {
+        border-color: var(--primary);
+      }
+      .channel.active .ch-radio::after {
+        content: "";
+        position: absolute;
+        inset: 3px;
+        border-radius: 50%;
+        background: var(--primary);
+        animation: fadeUp 0.18s ease;
+      }
+      .ch-text h3 {
+        font-size: 14px;
+        font-weight: 650;
+      }
+      .ch-text p {
+        font-size: 12px;
+        color: var(--muted);
+        margin-top: 3px;
+      }
+
+      /* ---------- Slots ---------- */
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(255px, 1fr));
+        gap: 16px;
+      }
+      .slot {
+        background: var(--card);
+        border-radius: 16px;
+        padding: 17px;
+        border: 1px solid var(--border);
+        box-shadow:
+          0 1px 2px rgba(15, 23, 42, 0.04),
+          0 10px 28px -18px rgba(15, 23, 42, 0.25);
+        display: flex;
+        flex-direction: column;
+        gap: 13px;
+        transition:
+          border-color 0.2s,
+          box-shadow 0.2s;
+        animation: fadeUp 0.25s ease;
+      }
+      .slot.filled {
+        border-color: #86efac;
+        box-shadow:
+          0 0 0 3px rgba(16, 185, 129, 0.08),
+          0 10px 28px -18px rgba(15, 23, 42, 0.25);
+      }
+      .slot-head {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+      }
+      .idx {
+        width: 26px;
+        height: 26px;
+        border-radius: 8px;
+        flex: none;
+        background: #eff6ff;
+        color: var(--primary);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 13px;
+        font-weight: 700;
+      }
+      .slot.filled .idx {
+        background: #ecfdf5;
+        color: #059669;
+      }
+      .slot-title h3 {
+        font-size: 14px;
+        font-weight: 650;
+        line-height: 1.3;
+      }
+      .slot-title p {
+        font-size: 12px;
+        color: var(--muted);
+        margin-top: 3px;
+      }
+
+      .dropzone {
+        border: 2px dashed #cbd5e1;
+        border-radius: 12px;
+        padding: 20px 10px;
+        text-align: center;
+        cursor: pointer;
+        background: #f8fafc;
+        transition: all 0.18s;
+        outline: none;
+      }
+      .dropzone:hover,
+      .dropzone:focus-visible,
+      .dropzone.over {
+        border-color: var(--primary);
+        background: #eff6ff;
+      }
+      .dropzone.over {
+        transform: scale(0.985);
+      }
+      .dz-icon {
+        width: 34px;
+        height: 34px;
+        margin: 0 auto 8px;
+        border-radius: 10px;
+        background: #e2e8f0;
+        color: #64748b;
+        font-size: 18px;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: 0.18s;
+      }
+      .dropzone:hover .dz-icon,
+      .dropzone.over .dz-icon {
+        background: var(--primary);
+        color: #fff;
+      }
+      .dz-main {
+        font-size: 13px;
+        font-weight: 600;
+        color: #334155;
+      }
+      .dz-sub {
+        font-size: 11.5px;
+        color: #94a3b8;
+        margin-top: 3px;
+      }
+
+      .file-chip {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12.5px;
+        background: #f0fdf4;
+        border: 1px solid #bbf7d0;
+        border-radius: 10px;
+        padding: 8px 10px;
+        color: #166534;
+        animation: fadeUp 0.25s ease;
+      }
+      .file-chip.hidden {
+        display: none;
+      }
+      @keyframes fadeUp {
+        from {
+          opacity: 0;
+          transform: translateY(5px);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      .chip-name {
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-weight: 550;
+      }
+      .chip-size {
+        color: #65a30d;
+        font-size: 11.5px;
+        flex: none;
+      }
+      .chip-x {
+        border: none;
+        background: transparent;
+        color: #16a34a;
+        font-size: 17px;
+        line-height: 1;
+        cursor: pointer;
+        padding: 0 2px;
+        border-radius: 5px;
+        flex: none;
+      }
+      .chip-x:hover {
+        background: #dcfce7;
+      }
+
+      /* ---------- Actions ---------- */
+      .actions {
+        display: flex;
+        gap: 12px;
+        justify-content: center;
+        margin: 28px 0 8px;
+      }
+      button.primary {
+        background: linear-gradient(135deg, var(--primary), var(--primary-2));
+        color: #fff;
+        border: none;
+        padding: 13px 40px;
+        border-radius: 12px;
+        font-size: 15px;
+        font-weight: 650;
+        cursor: pointer;
+        box-shadow: 0 10px 24px -10px rgba(37, 99, 235, 0.85);
+        transition: 0.18s;
+        font-family: inherit;
+      }
+      button.primary:not(:disabled):hover {
+        transform: translateY(-1px);
+        box-shadow: 0 14px 28px -10px rgba(37, 99, 235, 0.9);
+      }
+      button.primary:not(:disabled):active {
+        transform: translateY(0);
+      }
+      button.primary:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+        box-shadow: none;
+      }
+      button.ghost {
+        background: #fff;
+        color: #475569;
+        border: 1px solid var(--border);
+        padding: 13px 26px;
+        border-radius: 12px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: 0.18s;
+        font-family: inherit;
+      }
+      button.ghost:hover {
+        background: #f8fafc;
+        border-color: #cbd5e1;
+      }
+
+      /* ---------- Result ---------- */
+      .result {
+        margin-top: 26px;
+        background: #fff;
+        border-radius: 18px;
+        padding: 24px;
+        border: 1px solid var(--border);
+        box-shadow:
+          0 1px 2px rgba(15, 23, 42, 0.04),
+          0 18px 40px -26px rgba(15, 23, 42, 0.4);
+        animation: fadeUp 0.3s ease;
+      }
+      .result.hidden {
+        display: none;
+      }
+      .result-head {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        margin-bottom: 20px;
+      }
+      .result-icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 13px;
+        flex: none;
+        font-size: 22px;
+        background: linear-gradient(135deg, #10b981, #059669);
+        color: #fff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 10px 22px -10px rgba(16, 185, 129, 0.9);
+      }
+      .result-head h2 {
+        font-size: 17px;
+        font-weight: 700;
+      }
+      .result-head p {
+        font-size: 13px;
+        color: var(--muted);
+        margin-top: 3px;
+      }
+
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+        gap: 12px;
+        margin-bottom: 18px;
+      }
+      .stat {
+        background: #f8fafc;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 14px 10px;
+        text-align: center;
+      }
+      .stat-num {
+        display: block;
+        font-size: 22px;
+        font-weight: 750;
+        letter-spacing: -0.5px;
+      }
+      .stat-label {
+        display: block;
+        font-size: 11.5px;
+        color: var(--muted);
+        margin-top: 4px;
+      }
+      .stat.good .stat-num {
+        color: #059669;
+      }
+      .stat.bad .stat-num {
+        color: #dc2626;
+      }
+
+      .missing {
+        background: #fffbeb;
+        border: 1px solid #fde68a;
+        border-radius: 12px;
+        padding: 13px 16px;
+        margin-bottom: 18px;
+        font-size: 12.5px;
+        color: #92400e;
+        max-height: 190px;
+        overflow: auto;
+      }
+      .missing b {
+        display: block;
+        margin-bottom: 7px;
+        font-size: 13px;
+      }
+      .missing li {
+        margin: 3px 0 3px 16px;
+        line-height: 1.55;
+        word-break: break-all;
+      }
+
+      /* ---------- Log ---------- */
+      .log {
+        margin-top: 20px;
+        background: #0f172a;
+        border-radius: 14px;
+        padding: 14px 18px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12.5px;
+        line-height: 1.8;
+        color: #cbd5e1;
+        max-height: 230px;
+        overflow: auto;
+      }
+      .log.hidden {
+        display: none;
+      }
+      .log-line {
+        display: flex;
+        gap: 8px;
+      }
+      .log-line .t {
+        color: #475569;
+        flex: none;
+      }
+      .log-line.ok {
+        color: #86efac;
+      }
+      .log-line.err {
+        color: #fca5a5;
+      }
+      .log-line.warn {
+        color: #fcd34d;
+      }
+      .log-line.info {
+        color: #93c5fd;
+      }
+      ::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #cbd5e1;
+        border-radius: 4px;
+      }
+      ::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      .log::-webkit-scrollbar-thumb {
+        background: #334155;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <header>
+        <div class="logo">📦</div>
+        <div>
+          <h1>订单出库单信息补全工具</h1>
+          <p>
+            支持 EKY / 趣加 双渠道 · 自动匹配系统单号 → 平台单号 → 跟踪号 + 运费
+            · 一键导出
+          </p>
+        </div>
+      </header>
+
+      <div id="libStatus" class="lib-status show loading">
+        <span class="spinner"></span
+        ><span id="libText">正在加载 XLSX 解析库…</span>
+      </div>
+
+      <section class="channels" id="channelBar">
+        <div class="channel active" data-ch="eky">
+          <span class="ch-radio"></span>
+          <div class="ch-text">
+            <h3>EKY 渠道</h3>
+            <p>模板 + 订单管理 + EKY订单 + 运费表</p>
+          </div>
+        </div>
+        <div class="channel" data-ch="qujia">
+          <span class="ch-radio"></span>
+          <div class="ch-text">
+            <h3>趣加渠道</h3>
+            <p>模板 + 订单管理 + 趣加发货邮件</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="grid" id="slotGrid"></section>
+
+      <section class="actions">
+        <button class="primary" id="btnRun">开始处理</button>
+        <button class="ghost" id="btnReset">重置</button>
+      </section>
+
+      <section class="result hidden" id="result"></section>
+      <section class="log hidden" id="log"></section>
+    </div>
+
+    <script>
+      /* =========================================================
+       *  XLSX 多重备用加载器（国内优先 + 超时切换）
+       * ========================================================= */
+      const CDN_SOURCES = [
+        "https://cdn.staticfile.net/xlsx/0.18.5/xlsx.full.min.js",
+        "https://lib.baomitu.com/xlsx/0.18.5/xlsx.full.min.js",
+        "https://cdn.bootcdn.net/ajax/libs/xlsx/0.18.5/xlsx.full.min.js",
+        "https://cdn.staticfile.org/xlsx/0.18.5/xlsx.full.min.js",
+        "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js",
+        "https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js",
+        "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js",
+        "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js",
+      ];
+
+      let xlsxReady = false;
+
+      function setLibStatus(text, cls) {
+        const box = document.getElementById("libStatus");
+        const span = document.getElementById("libText");
+        span.textContent = text;
+        box.className = "lib-status show " + (cls || "loading");
+        const sp = box.querySelector(".spinner");
+        if (sp) sp.style.display = cls === "loading" ? "" : "none";
+      }
+
+      function loadScript(src, timeout = 9000) {
+        return new Promise((resolve, reject) => {
+          const s = document.createElement("script");
+          let settled = false;
+          const timer = setTimeout(() => {
+            if (settled) return;
+            settled = true;
+            s.onload = s.onerror = null;
+            if (s.parentNode) s.parentNode.removeChild(s);
+            reject(new Error("timeout"));
+          }, timeout);
+
+          s.src = src;
+          s.async = true;
+          s.onload = () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            resolve();
+          };
+          s.onerror = () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            if (s.parentNode) s.parentNode.removeChild(s);
+            reject(new Error("error"));
+          };
+          document.head.appendChild(s);
+        });
+      }
+
+      async function ensureXLSX() {
+        if (xlsxReady && window.XLSX && window.XLSX.utils) return window.XLSX;
+        for (let i = 0; i < CDN_SOURCES.length; i++) {
+          setLibStatus(
+            `正在加载 XLSX 解析库… (${i + 1}/${CDN_SOURCES.length})`,
+            "loading",
+          );
+          try {
+            await loadScript(CDN_SOURCES[i]);
+            if (window.XLSX && window.XLSX.utils) {
+              xlsxReady = true;
+              setLibStatus("XLSX 解析库已就绪 ✓", "ok");
+              return window.XLSX;
+            }
+          } catch (e) {
+            /* 换下一个源 */
+          }
+        }
+        setLibStatus("XLSX 解析库加载失败，请检查网络后刷新页面", "err");
+        throw new Error("XLSX 解析库加载失败");
+      }
+
+      /* =========================================================
+       *  通用工具
+       * ========================================================= */
+      const escapeHtml = (s) =>
+        String(s).replace(
+          /[&<>"']/g,
+          (c) =>
+            ({
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&#39;",
+            })[c],
+        );
+
+      const fmtSize = (n) =>
+        n < 1024
+          ? n + " B"
+          : n < 1048576
+            ? (n / 1024).toFixed(1) + " KB"
+            : (n / 1048576).toFixed(2) + " MB";
+
+      /** 单元格值 -> 文本（大整数不走科学计数法） */
+      function toText(v) {
+        if (v === null || v === undefined) return "";
+        if (typeof v === "number") {
+          if (!isFinite(v)) return "";
+          if (Number.isInteger(v)) {
+            try {
+              return BigInt(v).toString();
+            } catch (_) {
+              return String(v);
+            }
+          }
+          return String(v);
+        }
+        if (v instanceof Date) return v.toISOString();
+        return String(v).trim();
+      }
+
+      /** 匹配用的归一化 key */
+      function normKey(v) {
+        let s = toText(v);
+        if (!s) return "";
+        if (/^\d+(\.\d+)?[eE][+-]?\d+$/.test(s)) {
+          const n = Number(s);
+          if (Number.isFinite(n)) {
+            try {
+              return BigInt(Math.round(n)).toString();
+            } catch (_) {}
+          }
+        }
+        if (/^\d+\.0+$/.test(s)) s = s.replace(/\.0+$/, "");
+        return s;
+      }
+
+      function readWorkbook(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            try {
+              const wb = XLSX.read(new Uint8Array(e.target.result), {
+                type: "array",
+              });
+              resolve(wb);
+            } catch (err) {
+              reject(new Error(`文件解析失败：${file.name}`));
+            }
+          };
+          reader.onerror = () =>
+            reject(new Error(`文件读取失败：${file.name}`));
+          reader.readAsArrayBuffer(file);
+        });
+      }
+
+      function sheetAoA(wb, preferName) {
+        const name =
+          preferName && wb.SheetNames.includes(preferName)
+            ? preferName
+            : wb.SheetNames[0];
+        const ws = wb.Sheets[name];
+        const aoa = XLSX.utils.sheet_to_json(ws, {
+          header: 1,
+          defval: "",
+          raw: true,
+          blankrows: true,
+        });
+        return { name, ws, aoa };
+      }
+
+      /** 定位表头行：probes = [[候选1,候选2], [候选3], ...]，每组至少命中一个即算命中 */
+      function locateHeader(aoa, probes) {
+        const scan = (strict) => {
+          const limit = Math.min(aoa.length, 30);
+          for (let i = 0; i < limit; i++) {
+            const row = aoa[i] || [];
+            let hit = 0;
+            for (const group of probes) {
+              const found = row.some((c) => {
+                const t = String(c ?? "").trim();
+                return group.some((n) => (strict ? t === n : t.includes(n)));
+              });
+              if (found) hit++;
+            }
+            if (hit === probes.length) return i;
+          }
+          return -1;
+        };
+        return scan(true) >= 0 ? scan(true) : scan(false);
+      }
+
+      /** 找列下标 */
+      function colIndex(header, candidates) {
+        const row = header || [];
+        for (const n of candidates) {
+          const i = row.findIndex((c) => String(c ?? "").trim() === n);
+          if (i >= 0) return i;
+        }
+        for (const n of candidates) {
+          const ln = n.toLowerCase();
+          const i = row.findIndex(
+            (c) =>
+              String(c ?? "")
+                .trim()
+                .toLowerCase() === ln,
+          );
+          if (i >= 0) return i;
+        }
+        for (const n of candidates) {
+          const i = row.findIndex((c) =>
+            String(c ?? "")
+              .trim()
+              .includes(n),
+          );
+          if (i >= 0) return i;
+        }
+        return -1;
+      }
+
+      /** 构建 key -> value 映射 */
+      function buildLookup(aoa, hIdx, keyCands, valCands, valTransform) {
+        const head = aoa[hIdx] || [];
+        const kIdx = colIndex(head, keyCands);
+        const vIdx = colIndex(head, valCands);
+        if (kIdx < 0 || vIdx < 0) return null;
+        const map = new Map();
+        for (let i = hIdx + 1; i < aoa.length; i++) {
+          const row = aoa[i];
+          if (!row) continue;
+          const k = normKey(row[kIdx]);
+          if (!k || map.has(k)) continue;
+          map.set(k, valTransform ? valTransform(row[vIdx]) : row[vIdx]);
+        }
+        return { map, kIdx, vIdx, count: map.size };
+      }
+
+      /* =========================================================
+       *  渠道 & 槽位定义
+       * ========================================================= */
+      const SLOT_DEFS = {
+        template: { title: "已选定订单出库单模板", hint: "待补全的目标文件" },
+        order: { title: "订单管理表格", hint: "系统单号 → 平台单号" },
+        eky: { title: "EKY 订单表格", hint: "订单号 → 跟踪号" },
+        fee: { title: "运费表格", hint: "Reference → Estimated fee" },
+        qj_mail: { title: "趣加发货邮件", hint: "Order ID → 跟踪号 + 运费" },
+      };
+
+      const CHANNELS = {
+        eky: {
+          label: "EKY 渠道",
+          slots: ["template", "order", "eky", "fee"],
+        },
+        qujia: {
+          label: "趣加渠道",
+          slots: ["template", "order", "qj_mail"],
+        },
+      };
+
+      const state = {
+        channel: "eky",
+        files: {
+          template: null,
+          order: null,
+          eky: null,
+          fee: null,
+          qj_mail: null,
+        },
+        outBlob: null,
+        outName: "",
+      };
+
+      /* ---------- 日志 ---------- */
+      function log(msg, type) {
+        const box = document.getElementById("log");
+        box.classList.remove("hidden");
+        const d = new Date();
+        const t = [d.getHours(), d.getMinutes(), d.getSeconds()]
+          .map((v) => String(v).padStart(2, "0"))
+          .join(":");
+        const line = document.createElement("div");
+        line.className = "log-line " + (type || "");
+        line.innerHTML = `<span class="t">${t}</span><span>${escapeHtml(msg)}</span>`;
+        box.appendChild(line);
+        box.scrollTop = box.scrollHeight;
+      }
+      function clearLog() {
+        const box = document.getElementById("log");
+        box.innerHTML = "";
+        box.classList.add("hidden");
+      }
+
+      /* ---------- 槽位渲染 ---------- */
+      function buildSlotEl(key, no) {
+        const meta = SLOT_DEFS[key];
+        const el = document.createElement("div");
+        el.className = "slot";
+        el.dataset.slot = key;
+        el.innerHTML = `
+    <div class="slot-head">
+      <span class="idx">${no}</span>
+      <div class="slot-title">
+        <h3>${meta.title}</h3>
+        <p>${meta.hint}</p>
+      </div>
+    </div>
+    <div class="dropzone" tabindex="0" role="button">
+      <div class="dz-icon">↑</div>
+      <div class="dz-main">点击选择 / 拖拽文件</div>
+      <div class="dz-sub">支持 .xlsx / .xls</div>
+    </div>
+    <div class="file-chip hidden"></div>
+    <input type="file" accept=".xlsx,.xls" hidden>
+  `;
+        bindSlot(key, el);
+        return el;
+      }
+
+      function restoreFilled(el, file) {
+        el.classList.add("filled");
+        const chip = el.querySelector(".file-chip");
+        chip.classList.remove("hidden");
+        chip.innerHTML = `
+    <span>📄</span>
+    <span class="chip-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span>
+    <span class="chip-size">${fmtSize(file.size)}</span>
+    <button class="chip-x" title="移除">×</button>`;
+        chip.querySelector(".chip-x").addEventListener("click", (e) => {
+          e.stopPropagation();
+          const key = el.dataset.slot;
+          state.files[key] = null;
+          el.classList.remove("filled");
+          chip.classList.add("hidden");
+          el.querySelector("input[type=file]").value = "";
+        });
+      }
+
+      function renderSlots() {
+        const grid = document.getElementById("slotGrid");
+        grid.innerHTML = "";
+        const chDef = CHANNELS[state.channel];
+        chDef.slots.forEach((key, i) => {
+          const el = buildSlotEl(key, i + 1);
+          grid.appendChild(el);
+          if (state.files[key]) restoreFilled(el, state.files[key]);
+        });
+      }
+
+      function bindSlot(key, el) {
+        const input = el.querySelector("input[type=file]");
+        const dz = el.querySelector(".dropzone");
+
+        dz.addEventListener("click", () => input.click());
+        dz.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            input.click();
+          }
+        });
+
+        ["dragenter", "dragover"].forEach((ev) =>
+          dz.addEventListener(ev, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dz.classList.add("over");
+          }),
+        );
+        ["dragleave", "drop"].forEach((ev) =>
+          dz.addEventListener(ev, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dz.classList.remove("over");
+          }),
+        );
+
+        dz.addEventListener("drop", (e) => {
+          const f =
+            e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+          if (f) acceptFile(key, f, el);
+        });
+        input.addEventListener("change", () => {
+          if (input.files && input.files[0])
+            acceptFile(key, input.files[0], el);
+        });
+      }
+
+      function acceptFile(key, file, el) {
+        if (!/\.(xlsx|xls)$/i.test(file.name)) {
+          log(`文件格式不支持：${file.name}（请上传 .xlsx / .xls）`, "err");
+          return;
+        }
+        state.files[key] = file;
+        // 清除旧的 chip 事件后重新渲染
+        el.classList.add("filled");
+        const chip = el.querySelector(".file-chip");
+        chip.classList.remove("hidden");
+        chip.innerHTML = `
+    <span>📄</span>
+    <span class="chip-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span>
+    <span class="chip-size">${fmtSize(file.size)}</span>
+    <button class="chip-x" title="移除">×</button>`;
+        chip.querySelector(".chip-x").addEventListener("click", (e) => {
+          e.stopPropagation();
+          state.files[key] = null;
+          el.classList.remove("filled");
+          chip.classList.add("hidden");
+          el.querySelector("input[type=file]").value = "";
+        });
+        log(`已选择【${SLOT_DEFS[key].title}】：${file.name}`, "info");
+      }
+
+      /* ---------- 渠道切换 ---------- */
+      function switchChannel(ch) {
+        if (state.channel === ch) return;
+        state.channel = ch;
+        document.querySelectorAll(".channel").forEach((el) => {
+          el.classList.toggle("active", el.dataset.ch === ch);
+        });
+        renderSlots();
+        document.getElementById("result").classList.add("hidden");
+        document.getElementById("result").innerHTML = "";
+      }
+
+      /* =========================================================
+       *  核心处理流程
+       * ========================================================= */
+      async function run() {
+        const btn = document.getElementById("btnRun");
+        btn.disabled = true;
+        btn.textContent = "处理中…";
+        clearLog();
+        document.getElementById("result").classList.add("hidden");
+
+        try {
+          await ensureXLSX();
+
+          const ch = state.channel;
+          const chName = CHANNELS[ch].label;
+          const needKeys = CHANNELS[ch].slots;
+
+          // 校验文件
+          for (const key of needKeys) {
+            if (!state.files[key]) {
+              throw new Error(`请先选择【${SLOT_DEFS[key].title}】文件`);
+            }
+          }
+
+          log(`当前渠道：${chName}`, "info");
+          log("开始读取文件…", "info");
+
+          const wbT = await readWorkbook(state.files.template);
+          const wbO = await readWorkbook(state.files.order);
+
+          /* -------- 1. 订单管理：系统单号 → 平台单号 -------- */
+          const oa = sheetAoA(wbO);
+          const oH = locateHeader(oa.aoa, [["系统单号"], ["平台单号"]]);
+          if (oH < 0)
+            throw new Error(
+              "【订单管理表格】中未找到「系统单号 / 平台单号」列",
+            );
+          const orderLk = buildLookup(
+            oa.aoa,
+            oH,
+            ["系统单号"],
+            ["平台单号"],
+            (v) => toText(v),
+          );
+          if (!orderLk) throw new Error("【订单管理表格】列定位失败");
+          log(
+            `订单管理表：建立 ${orderLk.count} 条「系统单号 → 平台单号」映射`,
+            "ok",
+          );
+
+          /* -------- 2. 构建 平台单号 → 跟踪号 / 运费 映射 -------- */
+          let trackMap, feeMap;
+
+          if (ch === "eky") {
+            /* --- EKY 渠道 --- */
+            const wbE = await readWorkbook(state.files.eky);
+            const wbF = await readWorkbook(state.files.fee);
+
+            // EKY 订单：订单号 → 跟踪号
+            const ea = sheetAoA(wbE);
+            const eH = locateHeader(ea.aoa, [["订单号"], ["跟踪号"]]);
+            if (eH < 0)
+              throw new Error("【EKY 订单表格】中未找到「订单号 / 跟踪号」列");
+            const ekyLk = buildLookup(ea.aoa, eH, ["订单号"], ["跟踪号"], (v) =>
+              toText(v),
+            );
+            if (!ekyLk) throw new Error("【EKY 订单表格】列定位失败");
+            log(
+              `EKY 订单表：建立 ${ekyLk.count} 条「订单号 → 跟踪号」映射`,
+              "ok",
+            );
+
+            // 运费表：Reference → Estimated fee
+            const fa = sheetAoA(wbF);
+            const fH = locateHeader(fa.aoa, [["Reference"], ["Estimated fee"]]);
+            if (fH < 0)
+              throw new Error(
+                "【运费表格】中未找到「Reference / Estimated fee」列",
+              );
+            const feeLk = buildLookup(
+              fa.aoa,
+              fH,
+              ["Reference"],
+              ["Estimated fee"],
+            );
+            if (!feeLk) throw new Error("【运费表格】列定位失败");
+            log(
+              `运费表：建立 ${feeLk.count} 条「Reference → Estimated fee」映射`,
+              "ok",
+            );
+
+            trackMap = ekyLk.map;
+            feeMap = feeLk.map;
+          } else {
+            /* --- 趣加渠道 --- */
+            const wbM = await readWorkbook(state.files.qj_mail);
+            const ma = sheetAoA(wbM);
+
+            const mH = locateHeader(ma.aoa, [
+              ["Order ID", "订单号"],
+              ["tracking number", "跟踪号", "运单号"],
+            ]);
+            if (mH < 0)
+              throw new Error(
+                "【趣加发货邮件】中未找到「Order ID / tracking number」列",
+              );
+
+            // Order ID → tracking number
+            const qjTrack = buildLookup(
+              ma.aoa,
+              mH,
+              ["Order ID", "订单号"],
+              ["tracking number", "跟踪号", "运单号"],
+              (v) => toText(v),
+            );
+            if (!qjTrack) throw new Error("【趣加发货邮件】跟踪号列定位失败");
+            log(
+              `趣加发货邮件：建立 ${qjTrack.count} 条「Order ID → 跟踪号」映射`,
+              "ok",
+            );
+
+            // Order ID → 运费/美元
+            const qjFee = buildLookup(
+              ma.aoa,
+              mH,
+              ["Order ID", "订单号"],
+              ["运费/美元", "运费"],
+              (v) => v,
+            );
+            if (!qjFee) throw new Error("【趣加发货邮件】运费列定位失败");
+            log(
+              `趣加发货邮件：建立 ${qjFee.count} 条「Order ID → 运费」映射`,
+              "ok",
+            );
+
+            trackMap = qjTrack.map;
+            feeMap = qjFee.map;
+          }
+
+          /* -------- 3. 处理模板 -------- */
+          const tSheet = sheetAoA(wbT, "更新订单模板");
+          const ta = tSheet.aoa;
+          const tH = locateHeader(ta, [["*系统单号", "系统单号"], ["跟踪号"]]);
+          if (tH < 0)
+            throw new Error(
+              "【出库单模板】中未找到「系统单号 / 跟踪号」表头行",
+            );
+
+          const head = ta[tH] || [];
+          const C = {
+            sys: colIndex(head, ["*系统单号", "系统单号"]),
+            waybill: colIndex(head, ["*运单号", "运单号"]),
+            tracking: colIndex(head, ["跟踪号"]),
+            wUnit: colIndex(head, ["重量单位"]),
+            sUnit: colIndex(head, ["尺寸单位"]),
+            freight: colIndex(head, ["物流运费"]),
+            currency: colIndex(head, ["费用币种"]),
+          };
+          if (C.sys < 0)
+            throw new Error("【出库单模板】中未找到「系统单号」列");
+
+          let total = 0,
+            complete = 0,
+            noPlatform = 0,
+            noTrack = 0,
+            noFee = 0;
+          const issues = [];
+
+          for (let i = tH + 1; i < ta.length; i++) {
+            const row = ta[i];
+            if (!row) continue;
+            const sysNo = normKey(row[C.sys]);
+            if (!sysNo) continue;
+            total++;
+
+            // 系统单号 → 平台单号
+            const platform = orderLk.map.has(sysNo)
+              ? normKey(orderLk.map.get(sysNo))
+              : "";
+
+            let tracking = "";
+            let feeVal = null;
+
+            if (!platform) {
+              noPlatform++;
+              issues.push(`系统单号 ${sysNo}：订单管理中未匹配到对应平台单号`);
+            } else {
+              // 平台单号 → 跟踪号
+              if (trackMap.has(platform)) {
+                tracking = toText(trackMap.get(platform));
+              } else {
+                noTrack++;
+                issues.push(
+                  `系统单号 ${sysNo} / 平台单号 ${platform}：未匹配到跟踪号`,
+                );
+              }
+              // 平台单号 → 运费
+              if (feeMap.has(platform)) {
+                const raw = feeMap.get(platform);
+                if (raw !== "" && raw !== null && raw !== undefined) {
+                  const n = Number(raw);
+                  feeVal = Number.isFinite(n) ? n : raw;
+                }
+              }
+              if (feeVal === null) {
+                noFee++;
+                issues.push(
+                  `系统单号 ${sysNo} / 平台单号 ${platform}：未匹配到运费`,
+                );
+              }
+            }
+
+            // 写入：运单号 + 跟踪号
+            if (tracking) {
+              if (C.waybill >= 0) row[C.waybill] = tracking;
+              if (C.tracking >= 0) row[C.tracking] = tracking;
+            }
+            // 写入：物流运费
+            if (feeVal !== null && C.freight >= 0) row[C.freight] = feeVal;
+            // 写入：固定单位
+            if (C.wUnit >= 0) row[C.wUnit] = "g";
+            if (C.sUnit >= 0) row[C.sUnit] = "cm";
+            if (C.currency >= 0) row[C.currency] = "USD";
+
+            if (tracking && feeVal !== null) complete++;
+          }
+
+          log(
+            `模板共处理 ${total} 行，完整匹配 ${complete} 行`,
+            complete === total ? "ok" : "warn",
+          );
+          if (issues.length)
+            log(`存在 ${issues.length} 条未完全匹配，详见结果面板`, "warn");
+
+          /* -------- 4. 生成导出文件 -------- */
+          const newWs = XLSX.utils.aoa_to_sheet(ta);
+          if (tSheet.ws["!cols"]) newWs["!cols"] = tSheet.ws["!cols"];
+          if (tSheet.ws["!merges"]) newWs["!merges"] = tSheet.ws["!merges"];
+          wbT.Sheets[tSheet.name] = newWs;
+
+          const buf = XLSX.write(wbT, { bookType: "xlsx", type: "array" });
+          const blob = new Blob([buf], {
+            type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          });
+
+          const d = new Date();
+          const stamp =
+            d.getFullYear() +
+            String(d.getMonth() + 1).padStart(2, "0") +
+            String(d.getDate()).padStart(2, "0") +
+            "_" +
+            String(d.getHours()).padStart(2, "0") +
+            String(d.getMinutes()).padStart(2, "0");
+          const base = state.files.template.name.replace(/\.(xlsx|xls)$/i, "");
+          const outName = `${base}_${ch === "eky" ? "EKY" : "趣加"}_已补全_${stamp}.xlsx`;
+
+          state.outBlob = blob;
+          state.outName = outName;
+
+          log(`导出文件已生成：${outName}`, "ok");
+
+          renderResult({
+            chName,
+            total,
+            complete,
+            noPlatform,
+            noTrack,
+            noFee,
+            issues,
+            outName,
+          });
+        } catch (err) {
+          log(err.message || String(err), "err");
+          const r = document.getElementById("result");
+          r.classList.remove("hidden");
+          r.innerHTML = `
+      <div class="result-head">
+        <div class="result-icon" style="background:linear-gradient(135deg,#ef4444,#dc2626);box-shadow:0 10px 22px -10px rgba(239,68,68,.9)">!</div>
+        <div><h2>处理失败</h2><p>${escapeHtml(err.message || String(err))}</p></div>
+      </div>`;
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "开始处理";
+        }
+      }
+
+      function renderResult({
+        chName,
+        total,
+        complete,
+        noPlatform,
+        noTrack,
+        noFee,
+        issues,
+        outName,
+      }) {
+        const r = document.getElementById("result");
+        r.classList.remove("hidden");
+
+        const statHtml = `
+    <div class="stats">
+      <div class="stat"><span class="stat-num">${total}</span><span class="stat-label">模板数据行</span></div>
+      <div class="stat good"><span class="stat-num">${complete}</span><span class="stat-label">完整匹配</span></div>
+      <div class="stat ${noPlatform ? "bad" : ""}"><span class="stat-num">${noPlatform}</span><span class="stat-label">缺平台单号</span></div>
+      <div class="stat ${noTrack ? "bad" : ""}"><span class="stat-num">${noTrack}</span><span class="stat-label">缺跟踪号</span></div>
+      <div class="stat ${noFee ? "bad" : ""}"><span class="stat-num">${noFee}</span><span class="stat-label">缺运费</span></div>
+    </div>`;
+
+        const issuesHtml = issues.length
+          ? `
+    <div class="missing">
+      <b>⚠ 以下 ${issues.length} 条未能完全匹配：</b>
+      <ul>${issues
+        .slice(0, 200)
+        .map((t) => `<li>${escapeHtml(t)}</li>`)
+        .join("")}</ul>
+      ${issues.length > 200 ? `<div style="margin-top:6px">… 其余 ${issues.length - 200} 条已省略</div>` : ""}
+    </div>`
+          : "";
+
+        r.innerHTML = `
+    <div class="result-head">
+      <div class="result-icon">✓</div>
+      <div>
+        <h2>处理完成 · ${escapeHtml(chName)}</h2>
+        <p>已补全「运单号 / 跟踪号 / 物流运费 / 单位」等字段</p>
+      </div>
+    </div>
+    ${statHtml}
+    ${issuesHtml}
+    <div style="display:flex;justify-content:center;gap:12px">
+      <button class="primary" id="btnDownload">下载 ${escapeHtml(outName)}</button>
+    </div>`;
+
+        document
+          .getElementById("btnDownload")
+          .addEventListener("click", download);
+      }
+
+      function download() {
+        if (!state.outBlob) return;
+        const url = URL.createObjectURL(state.outBlob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = state.outName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 8000);
+        log(`已触发下载：${state.outName}`, "ok");
+      }
+
+      function resetAll() {
+        Object.keys(state.files).forEach((k) => (state.files[k] = null));
+        state.outBlob = null;
+        state.outName = "";
+        renderSlots();
+        document.getElementById("result").classList.add("hidden");
+        document.getElementById("result").innerHTML = "";
+        clearLog();
+        log("已重置，请重新选择文件", "info");
+      }
+
+      /* =========================================================
+       *  初始化
+       * ========================================================= */
+      document.addEventListener("DOMContentLoaded", () => {
+        renderSlots();
+
+        document.querySelectorAll(".channel").forEach((el) => {
+          el.addEventListener("click", () => switchChannel(el.dataset.ch));
+        });
+
+        document.getElementById("btnRun").addEventListener("click", run);
+        document.getElementById("btnReset").addEventListener("click", resetAll);
+
+        // 页面一打开就预热加载 XLSX，避免用户点击时才等待
+        ensureXLSX().catch(() => {});
+      });
+    </script>
+  </body>
+</html>

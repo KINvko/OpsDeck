@@ -1,403 +1,480 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>超龄库存转换与拆分工具</title>
-<!-- 引入支持样式的 xlsx-js-style 库，提供多重备用 CDN 防止网络问题 -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx-js-style/1.2.0/xlsx.bundle.js"></script>
-<script>
-  if (typeof XLSX === 'undefined') {
-    document.write('<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"><\/script>');
-  }
-</script>
-<script>
-  if (typeof XLSX === 'undefined') {
-    document.write('<script src="https://unpkg.com/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"><\/script>');
-  }
-</script>
-<style>
-  *,*::before,*::after{box-sizing:border-box}
-
-  body{
-    margin:0;
-    min-height:100vh;
-    padding:40px 20px;
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
-    color:#0f172a;
-    -webkit-font-smoothing:antialiased;
-    background:
-      radial-gradient(760px 420px at 12% -10%, #e9edff 0%, rgba(233,237,255,0) 62%),
-      radial-gradient(700px 400px at 100% 0%, #e2f7ff 0%, rgba(226,247,255,0) 58%),
-      #f5f6fa;
-  }
-
-  .card{
-    width:100%;
-    max-width:520px;
-    background:#fff;
-    border:1px solid #eceff6;
-    border-radius:20px;
-    padding:44px 40px 32px;
-    text-align:center;
-    box-shadow:0 2px 6px rgba(15,23,42,.04), 0 24px 50px -16px rgba(15,23,42,.14);
-  }
-
-  .badge{
-    width:64px;height:64px;
-    margin:0 auto 22px;
-    display:grid;place-items:center;
-    font-size:28px;line-height:1;
-    border-radius:18px;
-    background:linear-gradient(135deg,#eef0ff,#e0e7ff);
-    box-shadow:inset 0 0 0 1px rgba(99,102,241,.14);
-  }
-
-  h1{
-    margin:0 0 12px;
-    font-size:21px;
-    font-weight:700;
-    letter-spacing:-.2px;
-    color:#111827;
-  }
-
-  p.desc{
-    margin:0 0 30px;
-    font-size:13.5px;
-    line-height:1.8;
-    color:#64748b;
-  }
-
-  .upload-btn{
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    gap:9px;
-    width:100%;
-    padding:15px 26px;
-    font-size:15px;
-    font-weight:600;
-    color:#fff;
-    border-radius:13px;
-    cursor:pointer;
-    background:linear-gradient(135deg,#6366f1,#4f46e5);
-    box-shadow:0 10px 24px -6px rgba(79,70,229,.5);
-    transition:transform .18s ease, box-shadow .18s ease, filter .18s ease;
-    user-select:none;
-  }
-  .upload-btn:hover{
-    transform:translateY(-2px);
-    box-shadow:0 16px 30px -8px rgba(79,70,229,.55);
-    filter:saturate(1.08);
-  }
-  .upload-btn:active{
-    transform:translateY(0);
-    box-shadow:0 8px 18px -6px rgba(79,70,229,.45);
-  }
-
-  #fileInput{display:none}
-
-  #status{
-    font-size:13.5px;
-    line-height:1.65;
-    font-weight:500;
-  }
-  #status:not(:empty){
-    margin-top:18px;
-    padding:12px 16px;
-    border-radius:11px;
-    text-align:left;
-  }
-  #status.success{
-    color:#047857;
-    background:#ecfdf5;
-    border:1px solid #a7f3d0;
-  }
-  #status.error{
-    color:#b91c1c;
-    background:#fef2f2;
-    border:1px solid #fecaca;
-  }
-
-  .tip{
-    margin:22px 0 0;
-    font-size:12px;
-    color:#9aa4b6;
-    letter-spacing:.2px;
-  }
-
-  @media (max-width:520px){
-    .card{padding:34px 24px 26px;border-radius:16px}
-    h1{font-size:18px}
-  }
-</style>
-</head>
-<body>
-
-<div class="card">
-  <div class="badge">📦</div>
-  <h1>超龄库存转换与拆分工具</h1>
-  <p class="desc">上传原始明细数据（test1 格式）<br>将自动生成包含「宽表」、「库龄拆分表」、「库存拆分表」的 Excel 文件。</p>
-
-  <label class="upload-btn" for="fileInput">选择 Excel 文件并处理</label>
-  <input type="file" id="fileInput" accept=".xlsx, .xls">
-
-  <div id="status"></div>
-  <p class="tip">库龄阈值 120 天 · 文件仅在本机处理</p>
-</div>
-
-<script>
-document.getElementById('fileInput').addEventListener('change', function(e) {
-  const file = e.target.files[0];
-  if (!file) return;
-
-  const status = document.getElementById('status');
-  status.className = '';
-  status.textContent = '正在读取文件，请稍候...';
-
-  if (typeof XLSX === 'undefined') {
-    status.className = 'error';
-    status.textContent = '❌ 解析库未加载成功，请确认您的电脑已连网，并刷新页面试试！';
-    return;
-  }
-
-  const reader = new FileReader();
-  reader.onload = function(e) {
-    try {
-      const data = new Uint8Array(e.target.result);
-      const workbook = XLSX.read(data, { type: 'array' });
-      
-      // 读取第一个 Sheet
-      const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-      const rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' });
-
-      if (rows.length < 2) throw new Error("文件内容为空或格式不正确");
-
-      // 寻找表头对应的列索引
-      let idxSku = -1, idxName = -1, idxWh = -1, idxQty = -1, idxAge = -1;
-      const headerRow = rows[0].map(x => String(x).trim());
-      
-      headerRow.forEach((col, i) => {
-        if (col === '产品编号') idxSku = i;
-        if (col === '产品名称') idxName = i;
-        if (col === '仓库名称') idxWh = i;
-        if (col === '可售数量' || col === '库存') idxQty = i;
-        if (col === '库龄') idxAge = i;
-      });
-
-      if (idxSku < 0 || idxWh < 0 || idxAge < 0 || idxQty < 0) {
-        throw new Error("未找到必要的列（产品编号/仓库名称/可售数量/库龄）");
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>超龄库存转换与拆分工具</title>
+    <!-- 引入支持样式的 xlsx-js-style 库，提供多重备用 CDN 防止网络问题 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx-js-style/1.2.0/xlsx.bundle.js"></script>
+    <script>
+      if (typeof XLSX === "undefined") {
+        document.write(
+          '<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"><\/script>',
+        );
+      }
+    </script>
+    <script>
+      if (typeof XLSX === "undefined") {
+        document.write(
+          '<script src="https://unpkg.com/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"><\/script>',
+        );
+      }
+    </script>
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
       }
 
-      const threshold = 120; // 超龄阈值
-      const records = [];
-      const warehouseSet = new Set();
-      const skuMap = new Map(); // 保存 sku 和对应的名字
-
-      // 1. 解析数据并提取所有的仓库和 SKU
-      for (let i = 1; i < rows.length; i++) {
-        const r = rows[i];
-        if (!r || r.length === 0) continue;
-        
-        const sku = String(r[idxSku] || '').trim();
-        const name = idxName >= 0 ? String(r[idxName] || '').trim() : '';
-        const wh = String(r[idxWh] || '').trim();
-        const qty = parseFloat(String(r[idxQty] || 0).replace(/[,\s]/g, '')) || 0;
-        const age = parseFloat(String(r[idxAge] || 0).replace(/[,\s]/g, '')) || 0;
-
-        if (!sku || !wh) continue;
-
-        warehouseSet.add(wh);
-        if (!skuMap.has(sku)) {
-          skuMap.set(sku, { name: name, code: sku });
-        }
-
-        // 只保留超过 120 天的记录用于填充
-        if (age >= threshold) {
-          records.push({ sku, wh, qty, age });
-        }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        padding: 40px 20px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+        color: #0f172a;
+        -webkit-font-smoothing: antialiased;
+        background:
+          radial-gradient(
+            760px 420px at 12% -10%,
+            #e9edff 0%,
+            rgba(233, 237, 255, 0) 62%
+          ),
+          radial-gradient(
+            700px 400px at 100% 0%,
+            #e2f7ff 0%,
+            rgba(226, 247, 255, 0) 58%
+          ),
+          #f5f6fa;
       }
 
-      const warehouses = Array.from(warehouseSet);
-      const skus = Array.from(skuMap.keys());
+      .card {
+        width: 100%;
+        max-width: 520px;
+        background: #fff;
+        border: 1px solid #eceff6;
+        border-radius: 20px;
+        padding: 44px 40px 32px;
+        text-align: center;
+        box-shadow:
+          0 2px 6px rgba(15, 23, 42, 0.04),
+          0 24px 50px -16px rgba(15, 23, 42, 0.14);
+      }
 
-      // 2. 构建超龄宽表数据
-      const wideData = [];
-      
-      // 第一行：前三列放空，后面每两列都放仓库名（不使用合并单元格）
-      const headRow1 = ['', '', ''];
-      warehouses.forEach(wh => { headRow1.push(wh); headRow1.push(wh); });
-      headRow1.push('超库龄', '直接清');
-      wideData.push(headRow1);
+      .badge {
+        width: 64px;
+        height: 64px;
+        margin: 0 auto 22px;
+        display: grid;
+        place-items: center;
+        font-size: 28px;
+        line-height: 1;
+        border-radius: 18px;
+        background: linear-gradient(135deg, #eef0ff, #e0e7ff);
+        box-shadow: inset 0 0 0 1px rgba(99, 102, 241, 0.14);
+      }
 
-      // 第二行：前三列放标题，后面分别是库龄和库存
-      const headRow2 = ['海外仓SKU', '中文名称', '领星sku'];
-      warehouses.forEach(() => { headRow2.push('库龄'); headRow2.push('库存'); });
-      headRow2.push('', '');
-      wideData.push(headRow2);
+      h1 {
+        margin: 0 0 12px;
+        font-size: 21px;
+        font-weight: 700;
+        letter-spacing: -0.2px;
+        color: #111827;
+      }
 
-      // 建立数据查找字典，加速匹配
-      const dataDict = new Map();
-      records.forEach(rec => {
-        const key = rec.sku + '||' + rec.wh;
-        const cur = dataDict.get(key);
-        if (cur) { cur.qty += rec.qty; if (rec.age > cur.age) cur.age = rec.age; }
-        else dataDict.set(key, { age: rec.age, qty: rec.qty });
-      });
+      p.desc {
+        margin: 0 0 30px;
+        font-size: 13.5px;
+        line-height: 1.8;
+        color: #64748b;
+      }
 
-      // 填充数据行
-      skus.forEach(sku => {
-        const row = [sku, skuMap.get(sku).name, skuMap.get(sku).code];
-        const whsWithData = []; // 用于记录本行有超龄数据的仓库及其库龄
+      .upload-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 9px;
+        width: 100%;
+        padding: 15px 26px;
+        font-size: 15px;
+        font-weight: 600;
+        color: #fff;
+        border-radius: 13px;
+        cursor: pointer;
+        background: linear-gradient(135deg, #6366f1, #4f46e5);
+        box-shadow: 0 10px 24px -6px rgba(79, 70, 229, 0.5);
+        transition:
+          transform 0.18s ease,
+          box-shadow 0.18s ease,
+          filter 0.18s ease;
+        user-select: none;
+      }
+      .upload-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 16px 30px -8px rgba(79, 70, 229, 0.55);
+        filter: saturate(1.08);
+      }
+      .upload-btn:active {
+        transform: translateY(0);
+        box-shadow: 0 8px 18px -6px rgba(79, 70, 229, 0.45);
+      }
 
-        warehouses.forEach(wh => {
-          const rec = dataDict.get(sku + '||' + wh);
-          if (rec) {
-            row.push(rec.age, rec.qty);
-            whsWithData.push({ wh: wh, age: rec.age }); // 收集仓库名和对应的库龄
-          } else {
-            row.push('', '');
+      #fileInput {
+        display: none;
+      }
+
+      #status {
+        font-size: 13.5px;
+        line-height: 1.65;
+        font-weight: 500;
+      }
+      #status:not(:empty) {
+        margin-top: 18px;
+        padding: 12px 16px;
+        border-radius: 11px;
+        text-align: left;
+      }
+      #status.success {
+        color: #047857;
+        background: #ecfdf5;
+        border: 1px solid #a7f3d0;
+      }
+      #status.error {
+        color: #b91c1c;
+        background: #fef2f2;
+        border: 1px solid #fecaca;
+      }
+
+      .tip {
+        margin: 22px 0 0;
+        font-size: 12px;
+        color: #9aa4b6;
+        letter-spacing: 0.2px;
+      }
+
+      @media (max-width: 520px) {
+        .card {
+          padding: 34px 24px 26px;
+          border-radius: 16px;
+        }
+        h1 {
+          font-size: 18px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="badge">📦</div>
+      <h1>超龄库存转换与拆分工具</h1>
+      <p class="desc">
+        上传原始明细数据（test1 格式）<br />将自动生成包含「宽表」、「库龄拆分表」、「库存拆分表」的
+        Excel 文件。
+      </p>
+
+      <label class="upload-btn" for="fileInput">选择 Excel 文件并处理</label>
+      <input type="file" id="fileInput" accept=".xlsx, .xls" />
+
+      <div id="status"></div>
+      <p class="tip">库龄阈值 120 天 · 文件仅在本机处理</p>
+    </div>
+
+    <script>
+      document
+        .getElementById("fileInput")
+        .addEventListener("change", function (e) {
+          const file = e.target.files[0];
+          if (!file) return;
+
+          const status = document.getElementById("status");
+          status.className = "";
+          status.textContent = "正在读取文件，请稍候...";
+
+          if (typeof XLSX === "undefined") {
+            status.className = "error";
+            status.textContent =
+              "❌ 解析库未加载成功，请确认您的电脑已连网，并刷新页面试试！";
+            return;
           }
-        });
 
-        // 按库龄数值从大到小排序
-        whsWithData.sort((a, b) => b.age - a.age);
-        // 提取排序后的仓库名及其库龄，用逗号拼接，如：CARL(184天), SAV01(122天)
-        const overAgeWhStr = whsWithData.map(item => `${item.wh}(${item.age}天)`).join(', ');
+          const reader = new FileReader();
+          reader.onload = function (e) {
+            try {
+              const data = new Uint8Array(e.target.result);
+              const workbook = XLSX.read(data, { type: "array" });
 
-        row.push(overAgeWhStr); // 宽表的【超库龄】列
-        row.push('');
-        wideData.push(row);
-      });
+              // 读取第一个 Sheet
+              const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+              const rows = XLSX.utils.sheet_to_json(firstSheet, {
+                header: 1,
+                defval: "",
+              });
 
-      // 3. 执行拆分逻辑（提取偶数列和奇数列）
-      const table1Data = [];
-      const table2Data = [];
+              if (rows.length < 2) throw new Error("文件内容为空或格式不正确");
 
-      wideData.forEach(row => {
-        const r1 = row.slice(0, 3);
-        const r2 = row.slice(0, 3);
-        
-        for (let i = 3; i < row.length; i += 2) r1.push(row[i]);
-        for (let i = 4; i < row.length; i += 2) r2.push(row[i]);
+              // 寻找表头对应的列索引
+              let idxSku = -1,
+                idxName = -1,
+                idxWh = -1,
+                idxQty = -1,
+                idxAge = -1;
+              const headerRow = rows[0].map((x) => String(x).trim());
 
-        table1Data.push(r1);
-        table2Data.push(r2);
-      });
+              headerRow.forEach((col, i) => {
+                if (col === "产品编号") idxSku = i;
+                if (col === "产品名称") idxName = i;
+                if (col === "仓库名称") idxWh = i;
+                if (col === "可售数量" || col === "库存") idxQty = i;
+                if (col === "库龄") idxAge = i;
+              });
 
-      // 调整表1：第一行和第二行从第四列开始的内容互换（排除最后的超库龄列）
-      if (table1Data.length > 1) {
-        for (let i = 3; i < 3 + warehouses.length; i++) {
-          let temp = table1Data[0][i];
-          table1Data[0][i] = table1Data[1][i];
-          table1Data[1][i] = temp;
-        }
-      }
+              if (idxSku < 0 || idxWh < 0 || idxAge < 0 || idxQty < 0) {
+                throw new Error(
+                  "未找到必要的列（产品编号/仓库名称/可售数量/库龄）",
+                );
+              }
 
-      // 调整表2：第一行和第二行从第四列开始的内容互换（排除最后的直接清列）
-      if (table2Data.length > 1) {
-        for (let i = 3; i < 3 + warehouses.length; i++) {
-          let temp = table2Data[0][i];
-          table2Data[0][i] = table2Data[1][i];
-          table2Data[1][i] = temp;
-        }
-      }
+              const threshold = 120; // 超龄阈值
+              const records = [];
+              const warehouseSet = new Set();
+              const skuMap = new Map(); // 保存 sku 和对应的名字
 
-      // 4. 生成并应用样式
-      const wb = XLSX.utils.book_new();
-      
-      // --- Sheet 1: 超龄宽表 (带样式) ---
-      const wsWide = XLSX.utils.aoa_to_sheet(wideData);
-      
-      // 设置列宽
-      wsWide['!cols'] = [{wch:20}, {wch:25}, {wch:20}];
-      warehouses.forEach(() => { wsWide['!cols'].push({wch:8}, {wch:8}); });
-      wsWide['!cols'].push({wch:30}, {wch:10}); // 适度加宽超库龄列，以便展示更多信息
+              // 1. 解析数据并提取所有的仓库和 SKU
+              for (let i = 1; i < rows.length; i++) {
+                const r = rows[i];
+                if (!r || r.length === 0) continue;
 
-      // 定义样式
-      const borderStyle = { style: "thin", color: { rgb: "D8DEE4" } };
-      const headerStyle = {
-        font: { bold: true, color: { rgb: "000000" } },
-        fill: { fgColor: { rgb: "DDEBF7" } }, // 浅蓝色表头
-        alignment: { horizontal: "center", vertical: "center" },
-        border: { top: borderStyle, bottom: borderStyle, left: borderStyle, right: borderStyle }
-      };
-      
-      // 遍历并应用样式
-      if (wsWide['!ref']) {
-        const range = XLSX.utils.decode_range(wsWide['!ref']);
-        for (let R = range.s.r; R <= range.e.r; ++R) {
-          for (let C = range.s.c; C <= range.e.c; ++C) {
-            const cellAddress = XLSX.utils.encode_cell({ r: R, c: C });
-            if (!wsWide[cellAddress]) continue;
-            
-            if (R <= 1) {
-              wsWide[cellAddress].s = headerStyle;
-            } else {
-              // 数据行基础样式
-              wsWide[cellAddress].s = {
-                alignment: { horizontal: "center", vertical: "center" },
-                border: { top: borderStyle, bottom: borderStyle, left: borderStyle, right: borderStyle }
-              };
-              
-              // 前三列左对齐
-              if (C < 3) {
-                wsWide[cellAddress].s.alignment.horizontal = "left";
-              } 
-              // 库存列（仓库数据范围内的奇数列）字体颜色改为 #0070c0
-              else if (C >= 3 && C < 3 + warehouses.length * 2) {
-                if ((C - 3) % 2 === 1) {
-                  wsWide[cellAddress].s.font = { color: { rgb: "0070C0" } };
+                const sku = String(r[idxSku] || "").trim();
+                const name =
+                  idxName >= 0 ? String(r[idxName] || "").trim() : "";
+                const wh = String(r[idxWh] || "").trim();
+                const qty =
+                  parseFloat(String(r[idxQty] || 0).replace(/[,\s]/g, "")) || 0;
+                const age =
+                  parseFloat(String(r[idxAge] || 0).replace(/[,\s]/g, "")) || 0;
+
+                if (!sku || !wh) continue;
+
+                warehouseSet.add(wh);
+                if (!skuMap.has(sku)) {
+                  skuMap.set(sku, { name: name, code: sku });
+                }
+
+                // 只保留超过 120 天的记录用于填充
+                if (age >= threshold) {
+                  records.push({ sku, wh, qty, age });
                 }
               }
+
+              const warehouses = Array.from(warehouseSet);
+              const skus = Array.from(skuMap.keys());
+
+              // 2. 构建超龄宽表数据
+              const wideData = [];
+
+              // 第一行：前三列放空，后面每两列都放仓库名（不使用合并单元格）
+              const headRow1 = ["", "", ""];
+              warehouses.forEach((wh) => {
+                headRow1.push(wh);
+                headRow1.push(wh);
+              });
+              headRow1.push("超库龄", "直接清");
+              wideData.push(headRow1);
+
+              // 第二行：前三列放标题，后面分别是库龄和库存
+              const headRow2 = ["海外仓SKU", "中文名称", "领星sku"];
+              warehouses.forEach(() => {
+                headRow2.push("库龄");
+                headRow2.push("库存");
+              });
+              headRow2.push("", "");
+              wideData.push(headRow2);
+
+              // 建立数据查找字典，加速匹配
+              const dataDict = new Map();
+              records.forEach((rec) => {
+                const key = rec.sku + "||" + rec.wh;
+                const cur = dataDict.get(key);
+                if (cur) {
+                  cur.qty += rec.qty;
+                  if (rec.age > cur.age) cur.age = rec.age;
+                } else dataDict.set(key, { age: rec.age, qty: rec.qty });
+              });
+
+              // 填充数据行
+              skus.forEach((sku) => {
+                const row = [sku, skuMap.get(sku).name, skuMap.get(sku).code];
+                const whsWithData = []; // 用于记录本行有超龄数据的仓库及其库龄
+
+                warehouses.forEach((wh) => {
+                  const rec = dataDict.get(sku + "||" + wh);
+                  if (rec) {
+                    row.push(rec.age, rec.qty);
+                    whsWithData.push({ wh: wh, age: rec.age }); // 收集仓库名和对应的库龄
+                  } else {
+                    row.push("", "");
+                  }
+                });
+
+                // 按库龄数值从大到小排序
+                whsWithData.sort((a, b) => b.age - a.age);
+                // 提取排序后的仓库名及其库龄，用逗号拼接，如：CARL(184天), SAV01(122天)
+                const overAgeWhStr = whsWithData
+                  .map((item) => `${item.wh}(${item.age}天)`)
+                  .join(", ");
+
+                row.push(overAgeWhStr); // 宽表的【超库龄】列
+                row.push("");
+                wideData.push(row);
+              });
+
+              // 3. 执行拆分逻辑（提取偶数列和奇数列）
+              const table1Data = [];
+              const table2Data = [];
+
+              wideData.forEach((row) => {
+                const r1 = row.slice(0, 3);
+                const r2 = row.slice(0, 3);
+
+                for (let i = 3; i < row.length; i += 2) r1.push(row[i]);
+                for (let i = 4; i < row.length; i += 2) r2.push(row[i]);
+
+                table1Data.push(r1);
+                table2Data.push(r2);
+              });
+
+              // 调整表1：第一行和第二行从第四列开始的内容互换（排除最后的超库龄列）
+              if (table1Data.length > 1) {
+                for (let i = 3; i < 3 + warehouses.length; i++) {
+                  let temp = table1Data[0][i];
+                  table1Data[0][i] = table1Data[1][i];
+                  table1Data[1][i] = temp;
+                }
+              }
+
+              // 调整表2：第一行和第二行从第四列开始的内容互换（排除最后的直接清列）
+              if (table2Data.length > 1) {
+                for (let i = 3; i < 3 + warehouses.length; i++) {
+                  let temp = table2Data[0][i];
+                  table2Data[0][i] = table2Data[1][i];
+                  table2Data[1][i] = temp;
+                }
+              }
+
+              // 4. 生成并应用样式
+              const wb = XLSX.utils.book_new();
+
+              // --- Sheet 1: 超龄宽表 (带样式) ---
+              const wsWide = XLSX.utils.aoa_to_sheet(wideData);
+
+              // 设置列宽
+              wsWide["!cols"] = [{ wch: 20 }, { wch: 25 }, { wch: 20 }];
+              warehouses.forEach(() => {
+                wsWide["!cols"].push({ wch: 8 }, { wch: 8 });
+              });
+              wsWide["!cols"].push({ wch: 30 }, { wch: 10 }); // 适度加宽超库龄列，以便展示更多信息
+
+              // 定义样式
+              const borderStyle = { style: "thin", color: { rgb: "D8DEE4" } };
+              const headerStyle = {
+                font: { bold: true, color: { rgb: "000000" } },
+                fill: { fgColor: { rgb: "DDEBF7" } }, // 浅蓝色表头
+                alignment: { horizontal: "center", vertical: "center" },
+                border: {
+                  top: borderStyle,
+                  bottom: borderStyle,
+                  left: borderStyle,
+                  right: borderStyle,
+                },
+              };
+
+              // 遍历并应用样式
+              if (wsWide["!ref"]) {
+                const range = XLSX.utils.decode_range(wsWide["!ref"]);
+                for (let R = range.s.r; R <= range.e.r; ++R) {
+                  for (let C = range.s.c; C <= range.e.c; ++C) {
+                    const cellAddress = XLSX.utils.encode_cell({ r: R, c: C });
+                    if (!wsWide[cellAddress]) continue;
+
+                    if (R <= 1) {
+                      wsWide[cellAddress].s = headerStyle;
+                    } else {
+                      // 数据行基础样式
+                      wsWide[cellAddress].s = {
+                        alignment: { horizontal: "center", vertical: "center" },
+                        border: {
+                          top: borderStyle,
+                          bottom: borderStyle,
+                          left: borderStyle,
+                          right: borderStyle,
+                        },
+                      };
+
+                      // 前三列左对齐
+                      if (C < 3) {
+                        wsWide[cellAddress].s.alignment.horizontal = "left";
+                      }
+                      // 库存列（仓库数据范围内的奇数列）字体颜色改为 #0070c0
+                      else if (C >= 3 && C < 3 + warehouses.length * 2) {
+                        if ((C - 3) % 2 === 1) {
+                          wsWide[cellAddress].s.font = {
+                            color: { rgb: "0070C0" },
+                          };
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+
+              XLSX.utils.book_append_sheet(wb, wsWide, "超龄汇总宽表");
+
+              // --- Sheet 2: 表1 (库龄列) ---
+              const ws1 = XLSX.utils.aoa_to_sheet(table1Data);
+              ws1["!cols"] = [{ wch: 20 }, { wch: 25 }, { wch: 20 }];
+              warehouses.forEach(() => {
+                ws1["!cols"].push({ wch: 8 });
+              });
+              ws1["!cols"].push({ wch: 30 }); // 加宽最后一列(超库龄列)
+              XLSX.utils.book_append_sheet(wb, ws1, "表1(库龄列)");
+
+              // --- Sheet 3: 表2 (库存列) ---
+              const ws2 = XLSX.utils.aoa_to_sheet(table2Data);
+              ws2["!cols"] = [{ wch: 20 }, { wch: 25 }, { wch: 20 }];
+              warehouses.forEach(() => {
+                ws2["!cols"].push({ wch: 8 });
+              });
+              ws2["!cols"].push({ wch: 10 });
+              XLSX.utils.book_append_sheet(wb, ws2, "表2(库存列)");
+
+              // 5. 生成动态文件名：当日日期 + 库龄超龄120天库存.xlsx
+              const now = new Date();
+              const y = now.getFullYear();
+              const m = String(now.getMonth() + 1).padStart(2, "0");
+              const d = String(now.getDate()).padStart(2, "0");
+              const fileName = `${y}${m}${d}库龄超龄120天库存.xlsx`;
+
+              // 导出文件
+              XLSX.writeFile(wb, fileName);
+
+              status.className = "success";
+              status.textContent = `✅ 处理成功！文件已自动下载：${fileName}`;
+            } catch (err) {
+              status.className = "error";
+              status.textContent = "❌ 处理失败：" + err.message;
+              console.error(err);
+            } finally {
+              e.target.value = "";
             }
-          }
-        }
-      }
-      
-      XLSX.utils.book_append_sheet(wb, wsWide, '超龄汇总宽表');
-      
-      // --- Sheet 2: 表1 (库龄列) ---
-      const ws1 = XLSX.utils.aoa_to_sheet(table1Data);
-      ws1['!cols'] = [{wch:20},{wch:25},{wch:20}];
-      warehouses.forEach(() => { ws1['!cols'].push({wch:8}); });
-      ws1['!cols'].push({wch:30}); // 加宽最后一列(超库龄列)
-      XLSX.utils.book_append_sheet(wb, ws1, '表1(库龄列)');
-      
-      // --- Sheet 3: 表2 (库存列) ---
-      const ws2 = XLSX.utils.aoa_to_sheet(table2Data);
-      ws2['!cols'] = [{wch:20},{wch:25},{wch:20}];
-      warehouses.forEach(() => { ws2['!cols'].push({wch:8}); });
-      ws2['!cols'].push({wch:10});
-      XLSX.utils.book_append_sheet(wb, ws2, '表2(库存列)');
+          };
 
-      // 5. 生成动态文件名：当日日期 + 库龄超龄120天库存.xlsx
-      const now = new Date();
-      const y = now.getFullYear();
-      const m = String(now.getMonth() + 1).padStart(2, '0');
-      const d = String(now.getDate()).padStart(2, '0');
-      const fileName = `${y}${m}${d}库龄超龄120天库存.xlsx`;
-
-      // 导出文件
-      XLSX.writeFile(wb, fileName);
-
-      status.className = 'success';
-      status.textContent = `✅ 处理成功！文件已自动下载：${fileName}`;
-      
-    } catch (err) {
-      status.className = 'error';
-      status.textContent = '❌ 处理失败：' + err.message;
-      console.error(err);
-    } finally {
-      e.target.value = '';
-    }
-  };
-  
-  reader.readAsArrayBuffer(file);
-});
-</script>
-</body>
+          reader.readAsArrayBuffer(file);
+        });
+    </script>
+  </body>
 </html>
