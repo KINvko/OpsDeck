@@ -201,9 +201,13 @@
               rowCount++;
             }
 
-            const previewLines = batContent.split("\r\n").slice(0, 6);
-            if (batContent.split("\r\n").length > 6)
-              previewLines.push("... 还有更多行");
+            // ✅ 关键修复：把生成的命令行拼进 batContent（之前漏了这行，导致复制为空）
+            batContent = lines.join("\r\n");
+
+            // 预览：直接基于 lines 生成，避免空内容判断出错
+            const previewLines = lines.slice(0, 6);
+            if (lines.length > 6)
+              previewLines.push(`... 还有 ${lines.length - 6} 行`);
             preview.textContent = previewLines.join("\n");
             preview.style.display = "block";
 
@@ -227,13 +231,37 @@
         reader.readAsArrayBuffer(file);
       });
 
-      // 一键复制
-      copyBtn.addEventListener("click", () => {
-        navigator.clipboard.writeText(batContent).then(() => {
+      // 一键复制（含 file:// 环境兜底 + 空内容检查）
+      copyBtn.addEventListener("click", async () => {
+        if (!batContent) {
+          alert("⚠️ 暂无可复制内容，请先点击「解析并生成命令」。");
+          return;
+        }
+        const tip =
+          "✅ 命令已复制！\n\n【怎么用】：打开包含 PDF 的文件夹，在地址栏输入 cmd 回车，然后按 Ctrl+V 粘贴，回车即可运行！";
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(batContent);
+          } else {
+            // file:// 或 http 环境下的降级方案
+            const ta = document.createElement("textarea");
+            ta.value = batContent;
+            ta.style.cssText = "position:fixed;top:-9999px;opacity:0;";
+            document.body.appendChild(ta);
+            ta.focus();
+            ta.select();
+            const ok = document.execCommand("copy");
+            ta.remove();
+            if (!ok) throw new Error("execCommand 复制失败");
+          }
+          alert(tip);
+        } catch (err) {
           alert(
-            "✅ 命令已复制！\n\n【怎么用】：打开包含PDF的文件夹，在地址栏输入 cmd 回车，然后按 Ctrl+V 粘贴，回车即可运行！",
+            "❌ 复制失败：" +
+              err.message +
+              "\n\n备用方案：在预览区手动全选（Ctrl+A）后复制。",
           );
-        });
+        }
       });
     </script>
   </body>

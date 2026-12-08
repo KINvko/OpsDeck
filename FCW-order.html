@@ -637,6 +637,9 @@
                   if (whMap.has(orig)) row[col] = whMap.get(orig);
                   else warnings.add("仓库:" + orig);
                 }
+              } else if (k === "retailer_create_date") {
+                // ✅ 新增：retailer_create_date 展示为空
+                row[col] = "";
               } else if (k === "po_number") {
                 const orig = String(row[col] ?? "").trim();
                 if (orig) {
@@ -661,6 +664,9 @@
                 const s = String(raw).replace(/,/g, "").trim();
                 const n = Number(s);
                 row[col] = s !== "" && Number.isFinite(n) ? n : raw;
+              } else if (k === "orderdate") {
+                // ✅ 新增：OrderDate 展示为空
+                row[col] = "";
               } else if (k === "country") {
                 row[col] = "US";
               } else if (
