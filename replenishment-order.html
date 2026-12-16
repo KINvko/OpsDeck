@@ -1,0 +1,874 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>补发订单格式转换 · 领星手工单模板</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+        background:
+          radial-gradient(1100px 520px at 8% -8%, #e6eeff 0%, transparent 60%),
+          radial-gradient(900px 480px at 108% 2%, #e6f7f0 0%, transparent 55%),
+          #f5f7fb;
+        color: #1f2937;
+        min-height: 100vh;
+        padding: 32px 16px 72px;
+        -webkit-font-smoothing: antialiased;
+      }
+      .app {
+        max-width: 940px;
+        margin: 0 auto;
+      }
+
+      header {
+        text-align: center;
+        margin-bottom: 28px;
+      }
+      header h1 {
+        font-size: 26px;
+        font-weight: 700;
+        margin: 0 0 8px;
+        letter-spacing: 0.5px;
+        background: linear-gradient(96deg, #2b5cf0, #12b886);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      header p {
+        margin: 0;
+        color: #6b7280;
+        font-size: 13.5px;
+      }
+
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 14px;
+        margin-bottom: 22px;
+      }
+      @media (max-width: 720px) {
+        .cards {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .card {
+        position: relative;
+        display: block;
+        cursor: pointer;
+        background: #fff;
+        border: 1.5px dashed #d7deec;
+        border-radius: 14px;
+        padding: 20px 16px 16px;
+        text-align: center;
+        transition: 0.18s ease;
+        user-select: none;
+        box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
+      }
+      .card:hover {
+        border-color: #9db4ff;
+        box-shadow: 0 6px 18px rgba(59, 110, 245, 0.1);
+        transform: translateY(-1px);
+      }
+      .card.dragover {
+        border-color: #3b6ef5;
+        background: #f2f6ff;
+      }
+      .card.done {
+        border-style: solid;
+        border-color: #10b981;
+        background: #f3fdf8;
+      }
+      .card input[type="file"] {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
+        pointer-events: none;
+      }
+      .card-icon {
+        font-size: 24px;
+        line-height: 1;
+        margin-bottom: 10px;
+      }
+      .card-title {
+        font-size: 14px;
+        font-weight: 600;
+        color: #111827;
+      }
+      .card-title em {
+        font-style: normal;
+        font-size: 11px;
+        font-weight: 600;
+        color: #ef4444;
+        background: #fee2e2;
+        padding: 1px 6px;
+        border-radius: 6px;
+        margin-left: 4px;
+      }
+      .card-title em.opt {
+        color: #6b7280;
+        background: #eef1f6;
+      }
+      .card-desc {
+        font-size: 12px;
+        color: #9ca3af;
+        margin-top: 5px;
+      }
+      .card-file {
+        margin-top: 10px;
+        font-size: 12px;
+        color: #3b6ef5;
+        font-weight: 600;
+        word-break: break-all;
+        line-height: 1.4;
+      }
+      .card-file.empty {
+        color: #c3c9d4;
+        font-weight: 500;
+      }
+
+      .actions {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 20px;
+      }
+      .btn {
+        border: 0;
+        border-radius: 11px;
+        font-size: 15px;
+        font-weight: 600;
+        padding: 13px 34px;
+        cursor: pointer;
+        color: #fff;
+        background: linear-gradient(96deg, #3b6ef5, #2a55d0);
+        box-shadow: 0 8px 22px rgba(59, 110, 245, 0.28);
+        transition: 0.16s ease;
+      }
+      .btn:hover:not(:disabled) {
+        transform: translateY(-1px);
+        box-shadow: 0 11px 26px rgba(59, 110, 245, 0.34);
+      }
+      .btn:active:not(:disabled) {
+        transform: translateY(0);
+      }
+      .btn:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+        box-shadow: none;
+      }
+      .btn.ghost {
+        background: #fff;
+        color: #4b5563;
+        border: 1px solid #e2e8f0;
+        box-shadow: none;
+        padding: 13px 24px;
+      }
+      .btn.ghost:hover {
+        background: #f8fafc;
+        transform: none;
+        box-shadow: none;
+      }
+
+      .panel {
+        background: #fff;
+        border-radius: 14px;
+        padding: 18px 20px;
+        border: 1px solid #eaeef6;
+        box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04);
+        margin-bottom: 16px;
+      }
+      .panel h2 {
+        font-size: 14px;
+        margin: 0 0 12px;
+        color: #374151;
+        font-weight: 700;
+      }
+
+      #log {
+        font-size: 13px;
+        line-height: 1.85;
+        font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+      }
+      #log .line {
+        color: #4b5563;
+        word-break: break-all;
+      }
+      #log .ok {
+        color: #059669;
+      }
+      #log .warn {
+        color: #b45309;
+      }
+      #log .err {
+        color: #dc2626;
+      }
+      #log .info {
+        color: #2563eb;
+      }
+      #log:empty::after {
+        content: "等待操作…";
+        color: #c3c9d4;
+      }
+
+      .result-list {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+      }
+      .result-list li {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 9px 12px;
+        border-radius: 9px;
+        background: #f8fafc;
+        margin-bottom: 8px;
+        font-size: 13px;
+      }
+      .result-list li span.name {
+        color: #374151;
+        font-weight: 600;
+        word-break: break-all;
+      }
+      .result-list li span.count {
+        color: #2a55d0;
+        background: #e8efff;
+        border-radius: 7px;
+        padding: 2px 9px;
+        font-weight: 700;
+        font-size: 12px;
+        white-space: nowrap;
+        margin-left: 10px;
+      }
+      .result-list li.skip {
+        background: #fff8ed;
+      }
+      .result-list li.skip span.count {
+        color: #b45309;
+        background: #fef0d8;
+      }
+
+      .hidden {
+        display: none !important;
+      }
+
+      footer {
+        text-align: center;
+        color: #b6bcc8;
+        font-size: 12px;
+        margin-top: 36px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <header>
+        <h1>补发订单格式转换</h1>
+        <p>按「领星-系统订单模板」导出 · 自动过滤配件 SKU · 按店铺拆分打包</p>
+      </header>
+
+      <section class="cards">
+        <label class="card" id="card-source">
+          <input type="file" id="fileSource" accept=".xlsx,.xls,.csv" />
+          <div class="card-icon">📋</div>
+          <div class="card-title">补发订单表<em>必填</em></div>
+          <div class="card-desc">例如 test4.xlsx</div>
+          <div class="card-file empty" id="nameSource">点击或拖拽上传</div>
+        </label>
+
+        <label class="card" id="card-acc">
+          <input type="file" id="fileAcc" accept=".xlsx,.xls,.csv" />
+          <div class="card-icon">🔧</div>
+          <div class="card-title">配件 SKU 表<em>必填</em></div>
+          <div class="card-desc">配件sku-海外仓.xlsx</div>
+          <div class="card-file empty" id="nameAcc">点击或拖拽上传</div>
+        </label>
+
+        <label class="card" id="card-tpl">
+          <input type="file" id="fileTpl" accept=".xlsx,.xls,.csv" />
+          <div class="card-icon">📐</div>
+          <div class="card-title">领星订单模板<em class="opt">可选</em></div>
+          <div class="card-desc">未上传则用内置表头</div>
+          <div class="card-file empty" id="nameTpl">点击或拖拽上传</div>
+        </label>
+      </section>
+
+      <div class="actions">
+        <button class="btn" id="btnConvert" disabled>开始转换</button>
+        <button class="btn ghost" id="btnReset">重置</button>
+      </div>
+
+      <div class="panel hidden" id="panelResult">
+        <h2>转换结果</h2>
+        <ul class="result-list" id="resultList"></ul>
+        <div style="margin-top: 14px; text-align: center">
+          <button class="btn" id="btnDownload">下载 ZIP 压缩包</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>运行日志</h2>
+        <div id="log"></div>
+      </div>
+
+      <footer>
+        领星补发订单转换工具 · 全部处理在本地浏览器完成，数据不会上传
+      </footer>
+    </div>
+
+    <script>
+      /* ============================================================
+       *  1. 依赖库加载：国内 CDN + 多重备用
+       * ============================================================ */
+      const XLSX_CDNS = [
+        "https://cdn.staticfile.net/xlsx/0.18.5/xlsx.full.min.js",
+        "https://lib.baomitu.com/xlsx/0.18.5/xlsx.full.min.js",
+        "https://cdn.bootcdn.net/ajax/libs/xlsx/0.18.5/xlsx.full.min.js",
+        "https://cdn.staticfile.org/xlsx/0.18.5/xlsx.full.min.js",
+        "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js",
+        "https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js",
+        "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js",
+      ];
+
+      const JSZIP_CDNS = [
+        "https://cdn.staticfile.net/jszip/3.10.1/jszip.min.js",
+        "https://lib.baomitu.com/jszip/3.10.1/jszip.min.js",
+        "https://cdn.bootcdn.net/ajax/libs/jszip/3.10.1/jszip.min.js",
+        "https://cdn.staticfile.org/jszip/3.10.1/jszip.min.js",
+        "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js",
+        "https://unpkg.com/jszip@3.10.1/dist/jszip.min.js",
+        "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js",
+      ];
+
+      function loadScript(url, timeout = 6000) {
+        return new Promise((resolve, reject) => {
+          const s = document.createElement("script");
+          s.src = url;
+          s.async = true;
+          let settled = false;
+          const timer = setTimeout(() => {
+            if (settled) return;
+            settled = true;
+            s.remove();
+            reject(new Error("timeout: " + url));
+          }, timeout);
+
+          s.onload = () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            resolve(url);
+          };
+          s.onerror = () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            s.remove();
+            reject(new Error("error: " + url));
+          };
+          document.head.appendChild(s);
+        });
+      }
+
+      async function loadWithFallback(urls, isReady, label) {
+        if (isReady()) return true;
+        for (const url of urls) {
+          try {
+            log("info", `尝试加载 ${label}：${url}`);
+            await loadScript(url);
+            if (isReady()) {
+              log("ok", `${label} 加载成功 ✔`);
+              return true;
+            }
+          } catch (e) {
+            log("warn", `${label} 加载失败（${url}），切换下一个备用源…`);
+          }
+        }
+        return false;
+      }
+
+      async function ensureLibs() {
+        const ok1 = await loadWithFallback(
+          XLSX_CDNS,
+          () => typeof XLSX !== "undefined",
+          "XLSX 库",
+        );
+        if (!ok1)
+          throw new Error(
+            "XLSX 库所有 CDN 均加载失败，请检查网络后刷新页面重试。",
+          );
+        const ok2 = await loadWithFallback(
+          JSZIP_CDNS,
+          () => typeof JSZip !== "undefined",
+          "JSZip 库",
+        );
+        if (!ok2)
+          throw new Error(
+            "JSZip 库所有 CDN 均加载失败，请检查网络后刷新页面重试。",
+          );
+      }
+
+      /* ============================================================
+       *  2. 常量与工具
+       * ============================================================ */
+      const DEFAULT_HEADERS = [
+        "*平台单号",
+        "订购时间",
+        "商品标题",
+        "商品ID",
+        "*SKU",
+        "单价",
+        "*数量",
+        "商品备注",
+        "*收件人姓名",
+        "收件人电话",
+        "*国家/地区",
+        "省/州",
+        "*城市",
+        "区/县",
+        "*详细地址1",
+        "详细地址2",
+        "详细地址3",
+        "门牌号",
+        "邮编",
+        "公司名",
+        "税号类型",
+        "寄件税号",
+        "发货仓库",
+        "客选物流",
+        "物流方式",
+        "跟踪号",
+        "买家姓名",
+        "买家邮箱",
+        "买家留言",
+        "客付运费",
+        "客付税费",
+        "支付方式",
+        "付款时间",
+        "客服备注",
+        "订单标签",
+      ];
+
+      /* 输出列 ← 源表字段 的映射关系 */
+      const FIELD_SPECS = [
+        { tpl: "*平台单号", src: "订单号" },
+        { tpl: "*SKU", src: "海外仓sku" },
+        { tpl: "*数量", src: "数量" },
+        { tpl: "*收件人姓名", src: "顾客姓名" },
+        { tpl: "收件人电话", src: "电话" },
+        { tpl: "*国家/地区", constant: "US" },
+        { tpl: "省/州", src: "州省" },
+        { tpl: "*城市", src: "城市" },
+        { tpl: "*详细地址1", src: "顾客地址" },
+        { tpl: "邮编", src: "邮编" },
+        { tpl: "客服备注", src: "补发原因" },
+      ];
+
+      const logBox = document.getElementById("log");
+      function log(type, msg) {
+        const div = document.createElement("div");
+        div.className = "line " + (type || "");
+        div.textContent = msg;
+        logBox.appendChild(div);
+        logBox.scrollTop = logBox.scrollHeight;
+      }
+
+      function todayStr() {
+        const d = new Date();
+        const p = (n) => String(n).padStart(2, "0");
+        return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`;
+      }
+
+      function sanitizeFileName(name) {
+        return (
+          String(name)
+            .replace(/[\\/:*?"<>|\r\n\t]/g, "_")
+            .trim() || "未命名"
+        );
+      }
+
+      function normSku(s) {
+        return String(s ?? "")
+          .trim()
+          .toUpperCase();
+      }
+
+      /* 表格列宽估算（中文按 2 个宽度） */
+      function dispWidth(s) {
+        let w = 0;
+        for (const ch of String(s ?? "")) {
+          w += /[\u4e00-\u9fa5\u3000-\u303f\uff00-\uffef]/.test(ch) ? 2 : 1;
+        }
+        return w;
+      }
+
+      /* ============================================================
+       *  3. 文件读取 / 解析
+       * ============================================================ */
+      async function readAOA(file) {
+        const buf = await file.arrayBuffer();
+        const wb = XLSX.read(new Uint8Array(buf), {
+          type: "array",
+          cellDates: false,
+        });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const aoa = XLSX.utils.sheet_to_json(ws, {
+          header: 1,
+          defval: "",
+          raw: true,
+          blankrows: false,
+        });
+        if (!aoa.length) return [];
+        const width = Math.max(...aoa.map((r) => r.length));
+        return aoa.map((r) => {
+          const c = r.slice();
+          while (c.length < width) c.push("");
+          return c;
+        });
+      }
+
+      /* 从行对象中宽松取值（忽略大小写与空格） */
+      function pick(obj, key) {
+        if (key in obj) return obj[key];
+        const target = String(key).replace(/\s/g, "").toLowerCase();
+        for (const k of Object.keys(obj)) {
+          if (String(k).replace(/\s/g, "").toLowerCase() === target)
+            return obj[k];
+        }
+        return "";
+      }
+
+      /* ============================================================
+       *  4. 状态与 UI 绑定
+       * ============================================================ */
+      const state = {
+        source: null,
+        acc: null,
+        tpl: null,
+        zipBlob: null,
+        zipName: "",
+      };
+
+      const el = {
+        fileSource: document.getElementById("fileSource"),
+        fileAcc: document.getElementById("fileAcc"),
+        fileTpl: document.getElementById("fileTpl"),
+        cardSource: document.getElementById("card-source"),
+        cardAcc: document.getElementById("card-acc"),
+        cardTpl: document.getElementById("card-tpl"),
+        nameSource: document.getElementById("nameSource"),
+        nameAcc: document.getElementById("nameAcc"),
+        nameTpl: document.getElementById("nameTpl"),
+        btnConvert: document.getElementById("btnConvert"),
+        btnReset: document.getElementById("btnReset"),
+        btnDownload: document.getElementById("btnDownload"),
+        panelResult: document.getElementById("panelResult"),
+        resultList: document.getElementById("resultList"),
+      };
+
+      function bindFile(key, cardEl, inputEl, nameEl) {
+        const apply = (f) => {
+          if (!f) return;
+          state[key] = f;
+          nameEl.textContent = f.name;
+          nameEl.classList.remove("empty");
+          cardEl.classList.add("done");
+          refreshReady();
+        };
+
+        inputEl.addEventListener("change", () => {
+          if (inputEl.files && inputEl.files[0]) apply(inputEl.files[0]);
+        });
+
+        ["dragenter", "dragover"].forEach((ev) =>
+          cardEl.addEventListener(ev, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            cardEl.classList.add("dragover");
+          }),
+        );
+        ["dragleave", "drop"].forEach((ev) =>
+          cardEl.addEventListener(ev, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            cardEl.classList.remove("dragover");
+          }),
+        );
+        cardEl.addEventListener("drop", (e) => {
+          const f =
+            e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+          if (f) apply(f);
+        });
+      }
+
+      bindFile("source", el.cardSource, el.fileSource, el.nameSource);
+      bindFile("acc", el.cardAcc, el.fileAcc, el.nameAcc);
+      bindFile("tpl", el.cardTpl, el.fileTpl, el.nameTpl);
+
+      function refreshReady() {
+        el.btnConvert.disabled = !(state.source && state.acc);
+      }
+
+      /* ============================================================
+       *  5. 核心转换逻辑
+       * ============================================================ */
+      function buildHeaderIndex(headers) {
+        const map = new Map();
+        headers.forEach((h, i) => {
+          const k = String(h ?? "").trim();
+          if (k && !map.has(k)) map.set(k, i);
+        });
+        return map;
+      }
+
+      function resolveColumn(idxMap, name) {
+        if (idxMap.has(name)) return idxMap.get(name);
+        const bare = String(name).replace(/^\*/, "").replace(/\s/g, "");
+        for (const [k, i] of idxMap) {
+          if (String(k).replace(/^\*/, "").replace(/\s/g, "") === bare)
+            return i;
+        }
+        return -1;
+      }
+
+      async function convert() {
+        el.btnConvert.disabled = true;
+        el.panelResult.classList.add("hidden");
+        el.zipBlob = null;
+        logBox.innerHTML = "";
+
+        try {
+          log("info", "正在准备依赖库…");
+          await ensureLibs();
+
+          /* ---------- 5.1 读取配件 SKU ---------- */
+          log("info", "读取配件 SKU 表…");
+          const accAOA = await readAOA(state.acc);
+          const accSet = new Set();
+          for (let i = 1; i < accAOA.length; i++) {
+            const v = normSku(accAOA[i][0]);
+            if (v) accSet.add(v);
+          }
+          log("ok", `配件 SKU 共 ${accSet.size} 个（已排除这些 SKU）`);
+
+          /* ---------- 5.2 读取模板表头 ---------- */
+          let tplHeaders;
+          if (state.tpl) {
+            log("info", "读取领星订单模板表头…");
+            const tplAOA = await readAOA(state.tpl);
+            if (!tplAOA.length) throw new Error("模板文件为空，无法获取表头。");
+            tplHeaders = tplAOA[0].map((h) => String(h ?? "").trim());
+            log("ok", `模板表头 ${tplHeaders.length} 列`);
+          } else {
+            tplHeaders = DEFAULT_HEADERS.slice();
+            log("warn", "未上传模板，使用内置领星订单模板表头（35 列）");
+          }
+
+          const tplIdx = buildHeaderIndex(tplHeaders);
+          const resolved = FIELD_SPECS.map((s) => ({
+            ...s,
+            index: resolveColumn(tplIdx, s.tpl),
+          }));
+          const missing = resolved.filter((s) => s.index < 0).map((s) => s.tpl);
+          if (missing.length) {
+            log("warn", "模板中未找到以下列，将跳过：" + missing.join("、"));
+          }
+
+          /* ---------- 5.3 读取补发订单 ---------- */
+          log("info", "读取补发订单表…");
+          const srcAOA = await readAOA(state.source);
+          if (srcAOA.length < 2) throw new Error("补发订单表没有数据行。");
+
+          const srcHeaders = srcAOA[0].map((h) => String(h ?? "").trim());
+          const srcRows = srcAOA
+            .slice(1)
+            .filter((r) => r.some((c) => String(c ?? "").trim() !== ""))
+            .map((r) => {
+              const o = {};
+              srcHeaders.forEach((h, i) => {
+                if (h) o[h] = r[i] ?? "";
+              });
+              return o;
+            });
+
+          log("ok", `源表共 ${srcRows.length} 条订单记录`);
+
+          /* ---------- 5.4 过滤配件 + 构建输出行 ---------- */
+          const groups = new Map(); // 店铺 -> [输出行]
+          let skippedAcc = 0;
+
+          for (const row of srcRows) {
+            const skuRaw = String(pick(row, "海外仓sku") ?? "").trim();
+            if (skuRaw && accSet.has(normSku(skuRaw))) {
+              skippedAcc++;
+              continue;
+            }
+
+            const outRow = new Array(tplHeaders.length).fill("");
+            for (const spec of resolved) {
+              if (spec.index < 0) continue;
+              let val =
+                spec.constant !== undefined
+                  ? spec.constant
+                  : pick(row, spec.src);
+              if (typeof val === "string") val = val.trim();
+              outRow[spec.index] = val === null || val === undefined ? "" : val;
+            }
+
+            const shop = String(pick(row, "店铺") ?? "").trim() || "未知店铺";
+            if (!groups.has(shop)) groups.set(shop, []);
+            groups.get(shop).push(outRow);
+          }
+
+          if (skippedAcc) log("warn", `已过滤配件 SKU 订单 ${skippedAcc} 条`);
+
+          if (!groups.size) throw new Error("过滤后没有任何可导出的订单。");
+
+          /* ---------- 5.5 生成各店铺 Excel ---------- */
+          const dateStr = todayStr();
+          const zip = new JSZip();
+          const summary = [];
+
+          for (const [shop, rows] of groups) {
+            const aoa = [tplHeaders, ...rows];
+            const ws = XLSX.utils.aoa_to_sheet(aoa);
+
+            // 列宽自适应
+            ws["!cols"] = tplHeaders.map((h, i) => {
+              let max = dispWidth(h);
+              for (const r of rows) max = Math.max(max, dispWidth(r[i]));
+              return { wch: Math.min(52, Math.max(10, max + 3)) };
+            });
+
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "订单模板");
+
+            const buf = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+            const fileName = `${dateStr}_${sanitizeFileName(shop)}_领星手工单模板.xlsx`;
+            zip.file(fileName, buf);
+            summary.push({ shop, count: rows.length, fileName });
+            log("ok", `生成 ${fileName}（${rows.length} 行）`);
+          }
+
+          /* ---------- 5.6 打包 ---------- */
+          log("info", "正在压缩打包…");
+          const zipBlob = await zip.generateAsync({
+            type: "blob",
+            compression: "DEFLATE",
+            compressionOptions: { level: 6 },
+          });
+
+          state.zipBlob = zipBlob;
+          state.zipName = `${dateStr}_领星手工单模板.zip`;
+
+          renderResult(summary, skippedAcc, dateStr);
+          el.panelResult.classList.remove("hidden");
+          log(
+            "ok",
+            `转换完成 ✔ 共 ${summary.length} 个店铺，${summary.reduce((a, b) => a + b.count, 0)} 条订单`,
+          );
+        } catch (err) {
+          console.error(err);
+          log(
+            "err",
+            "❌ 转换失败：" + (err && err.message ? err.message : err),
+          );
+        } finally {
+          el.btnConvert.disabled = false;
+        }
+      }
+
+      function renderResult(summary, skippedAcc, dateStr) {
+        el.resultList.innerHTML = "";
+        summary.forEach((s) => {
+          const li = document.createElement("li");
+          const name = document.createElement("span");
+          name.className = "name";
+          name.textContent = s.fileName;
+          const cnt = document.createElement("span");
+          cnt.className = "count";
+          cnt.textContent = s.count + " 行";
+          li.appendChild(name);
+          li.appendChild(cnt);
+          el.resultList.appendChild(li);
+        });
+
+        if (skippedAcc > 0) {
+          const li = document.createElement("li");
+          li.className = "skip";
+          const name = document.createElement("span");
+          name.className = "name";
+          name.textContent = "已过滤（配件 SKU）";
+          const cnt = document.createElement("span");
+          cnt.className = "count";
+          cnt.textContent = skippedAcc + " 行";
+          li.appendChild(name);
+          li.appendChild(cnt);
+          el.resultList.appendChild(li);
+        }
+      }
+
+      /* ============================================================
+       *  6. 下载 / 重置
+       * ============================================================ */
+      function downloadBlob(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 3000);
+      }
+
+      el.btnConvert.addEventListener("click", convert);
+
+      el.btnDownload.addEventListener("click", () => {
+        if (!state.zipBlob) return;
+        downloadBlob(state.zipBlob, state.zipName);
+        log("ok", `已开始下载：${state.zipName}`);
+      });
+
+      el.btnReset.addEventListener("click", () => {
+        state.source = state.acc = state.tpl = null;
+        state.zipBlob = null;
+        el.fileSource.value = el.fileAcc.value = el.fileTpl.value = "";
+
+        [
+          [el.cardSource, el.nameSource],
+          [el.cardAcc, el.nameAcc],
+          [el.cardTpl, el.nameTpl],
+        ].forEach(([card, nm]) => {
+          card.classList.remove("done", "dragover");
+          nm.textContent = "点击或拖拽上传";
+          nm.classList.add("empty");
+        });
+
+        el.panelResult.classList.add("hidden");
+        el.resultList.innerHTML = "";
+        logBox.innerHTML = "";
+        refreshReady();
+      });
+
+      /* 页面加载即预热依赖库，避免用户点击时等待 */
+      window.addEventListener("load", () => {
+        ensureLibs().catch((e) => console.warn(e));
+      });
+    </script>
+  </body>
+</html>

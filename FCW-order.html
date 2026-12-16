@@ -332,7 +332,7 @@
             <span class="badge">A列 → B列</span>
             <div class="t">SKU 对照表</div>
             <div class="h">
-              点击或拖拽上传（第一列 产品编号 → 第二列 领星Sku）
+              点击或拖拽上传（第一列 海外仓SKU → 第二列 领星Sku）
             </div>
             <div class="f"></div>
           </div>
@@ -377,6 +377,9 @@
       <div class="actions">
         <button class="btn-primary" id="btn-run">开始处理</button>
         <button class="btn-ghost" id="btn-clear">清空</button>
+        <button class="btn-ghost" id="btn-export-all" style="display: none">
+          全部导出 Excel
+        </button>
         <span class="hint" id="hint">请选择需要处理的订单文件</span>
       </div>
 
@@ -392,14 +395,26 @@
           · 文件若包含第 2
           个工作表，则以其首行作为输出表头；否则使用内置默认格式。
         </div>
-        <div>· 所有 SKU 匹配均<strong>忽略大小写</strong>。</div>
+        <div>
+          · 所有 SKU 匹配均<strong>忽略大小写</strong>；SKU
+          对照表第一列为海外仓SKU，第二列为领星SKU。
+        </div>
+        <div>
+          · FSI 的
+          <code>ItemCode</code>
+          支持海外仓SKU与领星SKU双向匹配：普通导出输出领星SKU；商仓批量输出海外仓SKU。
+        </div>
         <div>
           · 去重规则：FSI 的 <code>PO NUMBER</code>、CHEWY 的
           <code>po_number</code>、WOOT 的
           <code>OrderNumber</code> 重复项依次追加 <code>-1</code> /
           <code>-2</code>…
         </div>
-        <div>· FSI：<code>ShipToAddress3</code> 统一赋值 <code>US</code>。</div>
+        <div>
+          · FSI：<code>ShipToAddress3</code> 统一赋值
+          <code>US</code>；可在结果表格中勾选行并选择商仓仓库，导出
+          <code>YYYYMMDD_商仓批量.xlsx</code>，普通导出不受影响。
+        </div>
         <div>· CHEWY：<code>requested_warehouse_code</code> 走仓库映射。</div>
         <div>
           · WOOT：<code>Cost</code> 转为数字；<code>Country</code> 统一赋值
@@ -413,6 +428,14 @@
       /* ============ 常量 ============ */
       const TYPE_LABEL = { fsi: "FSI", chewy: "CHEWY", woot: "WOOT" };
       const ORDER_TYPES = ["fsi", "chewy", "woot"];
+      const WAREHOUSE_OPTIONS = [
+        "CA-11310CAN",
+        "CA-2090ETI",
+        "NJ-1IND",
+        "SC-359PRO",
+        "TX-30ESP",
+      ];
+      const DEFAULT_WAREHOUSE = "SC-359PRO";
 
       const DEFAULTS = {
         fsi: [
@@ -481,24 +504,11 @@
         files: { fsi: null, chewy: null, woot: null },
         skuFile: null,
         whFile: null,
-        results: {}, // { type: { header, rows, warnings, fileName } }
+        results: {}, // { type: { header, rows, warnings, fileName, batchData? } }
         activeTab: null,
       };
 
       /* ============ 工具函数 ============ */
-      function escapeHtml(s) {
-        return String(s).replace(
-          /[&<>"']/g,
-          (c) =>
-            ({
-              "&": "&amp;",
-              "<": "&lt;",
-              ">": "&gt;",
-              '"': "&quot;",
-              "'": "&#39;",
-            })[c],
-        );
-      }
       function normKey(k) {
         return String(k == null ? "" : k)
           .replace(/^\*+/, "")
@@ -518,10 +528,9 @@
         }
         return v;
       }
-      function ts() {
+      function dateStr() {
         const d = new Date();
-        const p = (n) => String(n).padStart(2, "0");
-        return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
+        return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
       }
 
       /* ============ 读取工作簿 ============ */
@@ -581,19 +590,16 @@
       }
 
       /* ============ 核心转换 ============ */
-      function convert(type, records, header, skuMap, whMap) {
+      function convert(type, records, header, skuOverseasMap, skuLxMap, whMap) {
         const warnings = new Set();
         const out = [];
-
-        // 记录重复次数，Key为原始值（不加后缀），Value为出现的次数
         const poCount = new Map();
+        const batchData = type === "fsi" ? [] : null;
 
         for (const rec of records) {
-          // 源记录索引（归一化列名，去掉开头 *）
           const idx = Object.create(null);
           for (const k in rec) idx[normKey(k)] = rec[k];
 
-          // 基础字段映射
           const row = {};
           for (const col of header) {
             const v = idx[normKey(col)];
@@ -601,6 +607,22 @@
           }
 
           if (type === "fsi") {
+            const b = {
+              checked: false,
+              warehouse: DEFAULT_WAREHOUSE,
+              po: "",
+              name: "",
+              addr1: "",
+              addr2: "",
+              city: "",
+              state: "",
+              zip: "",
+              phone: "",
+              email: "",
+              overseasSku: "",
+              qty: "",
+            };
+
             for (const col of header) {
               const k = normKey(col);
               if (k === "shiptoaddress3") {
@@ -608,9 +630,16 @@
               } else if (k === "itemcode") {
                 const orig = String(row[col] ?? "").trim();
                 if (orig) {
-                  if (skuMap.has(orig.toLowerCase()))
-                    row[col] = skuMap.get(orig.toLowerCase());
-                  else warnings.add(orig);
+                  const lc = orig.toLowerCase();
+                  const entry = skuOverseasMap.get(lc) || skuLxMap.get(lc);
+                  if (entry) {
+                    row[col] = entry.lx || entry.overseas;
+                    b.overseasSku = entry.overseas || entry.lx;
+                  } else {
+                    warnings.add(orig);
+                    row[col] = orig;
+                    b.overseasSku = orig;
+                  }
                 }
               } else if (k === "po number") {
                 const orig = String(row[col] ?? "").trim();
@@ -619,16 +648,28 @@
                   poCount.set(orig, c + 1);
                   if (c > 0) row[col] = `${orig}-${c}`;
                 }
-              }
+                b.po = String(row[col] ?? "");
+              } else if (k === "shiptoname") b.name = String(row[col] ?? "");
+              else if (k === "shiptoaddress1") b.addr1 = String(row[col] ?? "");
+              else if (k === "shiptoaddress2") b.addr2 = String(row[col] ?? "");
+              else if (k === "shiptocity") b.city = String(row[col] ?? "");
+              else if (k === "shiptostate" || k === "shipstate")
+                b.state = String(row[col] ?? "");
+              else if (k === "shiptozipcode") b.zip = String(row[col] ?? "");
+              else if (k === "phone#") b.phone = String(row[col] ?? "");
+              else if (k === "email") b.email = String(row[col] ?? "");
+              else if (k === "quantityordered") b.qty = String(row[col] ?? "");
             }
+            batchData.push(b);
           } else if (type === "chewy") {
             for (const col of header) {
               const k = normKey(col);
               if (k === "line_item_sku") {
                 const orig = String(row[col] ?? "").trim();
                 if (orig) {
-                  if (skuMap.has(orig.toLowerCase()))
-                    row[col] = skuMap.get(orig.toLowerCase());
+                  const lc = orig.toLowerCase();
+                  const entry = skuOverseasMap.get(lc) || skuLxMap.get(lc);
+                  if (entry) row[col] = entry.lx || entry.overseas;
                   else warnings.add(orig);
                 }
               } else if (k === "requested_warehouse_code") {
@@ -655,8 +696,9 @@
               if (k === "partnumber") {
                 const orig = String(row[col] ?? "").trim();
                 if (orig) {
-                  if (skuMap.has(orig.toLowerCase()))
-                    row[col] = skuMap.get(orig.toLowerCase());
+                  const lc = orig.toLowerCase();
+                  const entry = skuOverseasMap.get(lc) || skuLxMap.get(lc);
+                  if (entry) row[col] = entry.lx || entry.overseas;
                   else warnings.add(orig);
                 }
               } else if (k === "cost") {
@@ -688,7 +730,7 @@
           out.push(row);
         }
 
-        return { rows: out, warnings };
+        return { rows: out, warnings, batchData };
       }
 
       /* ============ 主流程 ============ */
@@ -710,18 +752,26 @@
         hint.textContent = "";
 
         try {
-          /* 1. SKU 对照表（统一转小写以忽略大小写） */
-          const skuMap = new Map();
+          /* 1. SKU 对照表：A列海外仓SKU，B列领星SKU，忽略大小写 */
+          const skuOverseasMap = new Map();
+          const skuLxMap = new Map();
           if (state.skuFile) {
             const wb = await readWorkbook(state.skuFile);
             const rows = sheetToRows(wb.Sheets[wb.SheetNames[0]]);
             for (let i = 1; i < rows.length; i++) {
               const r = rows[i] || [];
-              const k = String(r[0] ?? "")
-                .trim()
-                .toLowerCase();
-              const v = String(r[1] ?? "").trim();
-              if (k) skuMap.set(k, v || k);
+              const overseas = String(r[0] ?? "").trim();
+              const lx = String(r[1] ?? "").trim();
+              if (overseas)
+                skuOverseasMap.set(overseas.toLowerCase(), {
+                  overseas,
+                  lx: lx || overseas,
+                });
+              if (lx)
+                skuLxMap.set(lx.toLowerCase(), {
+                  overseas: overseas || lx,
+                  lx,
+                });
             }
           }
 
@@ -748,11 +798,12 @@
             const header = pickHeader(wb, type);
             const srcRows = sheetToRows(wb.Sheets[wb.SheetNames[0]]);
             const records = toRecords(srcRows);
-            const { rows, warnings } = convert(
+            const { rows, warnings, batchData } = convert(
               type,
               records,
               header,
-              skuMap,
+              skuOverseasMap,
+              skuLxMap,
               whMap,
             );
 
@@ -761,11 +812,15 @@
               rows,
               warnings,
               fileName: file.name,
+              batchData,
             };
           }
 
           state.activeTab = Object.keys(state.results)[0] || null;
           renderResults();
+
+          document.getElementById("btn-export-all").style.display =
+            Object.keys(state.results).length > 1 ? "" : "none";
 
           document
             .getElementById("results")
@@ -810,6 +865,7 @@
         });
 
         const r = state.results[state.activeTab];
+        const isFsi = state.activeTab === "fsi";
 
         /* 工具栏 */
         const toolbar = document.createElement("div");
@@ -819,17 +875,37 @@
         meta.textContent = `${r.rows.length} 行 · 来源：${r.fileName}`;
         const spacer = document.createElement("span");
         spacer.className = "spacer";
-        const btnExport = document.createElement("button");
-        btnExport.className = "btn-ghost";
-        btnExport.textContent = "导出 Excel";
-        btnExport.addEventListener("click", () => exportOne(state.activeTab));
+        toolbar.append(meta, spacer);
+
+        if (isFsi && r.batchData) {
+          const allChecked =
+            r.batchData.length > 0 && r.batchData.every((d) => d.checked);
+          const btnToggle = document.createElement("button");
+          btnToggle.className = "btn-ghost";
+          btnToggle.textContent = allChecked ? "取消全选" : "全选";
+          btnToggle.addEventListener("click", () => {
+            const target = !allChecked;
+            r.batchData.forEach((d) => (d.checked = target));
+            renderResults();
+          });
+          const btnBatch = document.createElement("button");
+          btnBatch.className = "btn-ghost";
+          btnBatch.textContent = "导出商仓批量";
+          btnBatch.addEventListener("click", exportFsiBatch);
+          toolbar.append(btnToggle, btnBatch);
+        }
+
         const btnCopy = document.createElement("button");
         btnCopy.className = "btn-ghost";
         btnCopy.textContent = "复制表格";
         btnCopy.addEventListener("click", () =>
           copyTable(state.activeTab, btnCopy),
         );
-        toolbar.append(meta, spacer, btnCopy, btnExport);
+        const btnExport = document.createElement("button");
+        btnExport.className = "btn-ghost";
+        btnExport.textContent = "导出 Excel";
+        btnExport.addEventListener("click", () => exportOne(state.activeTab));
+        toolbar.append(btnCopy, btnExport);
         bodyEl.appendChild(toolbar);
 
         /* 未匹配提示 */
@@ -851,6 +927,14 @@
 
         const thead = document.createElement("thead");
         const htr = document.createElement("tr");
+        if (isFsi) {
+          const thSel = document.createElement("th");
+          thSel.textContent = "选择";
+          htr.appendChild(thSel);
+          const thWh = document.createElement("th");
+          thWh.textContent = "商仓仓库";
+          htr.appendChild(thWh);
+        }
         r.header.forEach((h) => {
           const th = document.createElement("th");
           th.textContent = h;
@@ -860,8 +944,48 @@
         table.appendChild(thead);
 
         const tbody = document.createElement("tbody");
-        r.rows.slice(0, 200).forEach((o) => {
+        const limit = Math.min(r.rows.length, 200);
+        for (let idx = 0; idx < limit; idx++) {
+          const o = r.rows[idx];
           const tr = document.createElement("tr");
+
+          if (isFsi) {
+            const bd = (r.batchData && r.batchData[idx]) || {
+              checked: false,
+              warehouse: DEFAULT_WAREHOUSE,
+            };
+            const tdSel = document.createElement("td");
+            const cb = document.createElement("input");
+            cb.type = "checkbox";
+            cb.checked = !!bd.checked;
+            cb.addEventListener("change", () => {
+              bd.checked = cb.checked;
+            });
+            tdSel.appendChild(cb);
+            tr.appendChild(tdSel);
+
+            const tdWh = document.createElement("td");
+            const sel = document.createElement("select");
+            sel.style.border = "1px solid #dbe2ee";
+            sel.style.borderRadius = "6px";
+            sel.style.padding = "4px 6px";
+            sel.style.fontSize = "12px";
+            sel.style.background = "#fff";
+            WAREHOUSE_OPTIONS.forEach((w) => {
+              const opt = document.createElement("option");
+              opt.value = w;
+              opt.textContent = w;
+              if ((bd.warehouse || DEFAULT_WAREHOUSE) === w)
+                opt.selected = true;
+              sel.appendChild(opt);
+            });
+            sel.addEventListener("change", () => {
+              bd.warehouse = sel.value;
+            });
+            tdWh.appendChild(sel);
+            tr.appendChild(tdWh);
+          }
+
           r.header.forEach((h) => {
             const td = document.createElement("td");
             const v = o[h];
@@ -869,7 +993,7 @@
             tr.appendChild(td);
           });
           tbody.appendChild(tr);
-        });
+        }
         table.appendChild(tbody);
         wrap.appendChild(table);
         bodyEl.appendChild(wrap);
@@ -899,10 +1023,65 @@
         const ws = XLSX.utils.aoa_to_sheet(buildAOA(r));
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, TYPE_LABEL[type]);
-        XLSX.writeFile(
-          wb,
-          `${new Date().getFullYear()}${String(new Date().getMonth() + 1).padStart(2, "0")}${String(new Date().getDate()).padStart(2, "0")}_${TYPE_LABEL[type]}_领星导入模板.xlsx`,
-        );
+        XLSX.writeFile(wb, `${dateStr()}_${TYPE_LABEL[type]}.xlsx`);
+      }
+
+      function exportAll() {
+        const types = ORDER_TYPES.filter((t) => state.results[t]);
+        if (!types.length) return;
+        const wb = XLSX.utils.book_new();
+        types.forEach((t) => {
+          const ws = XLSX.utils.aoa_to_sheet(buildAOA(state.results[t]));
+          XLSX.utils.book_append_sheet(wb, ws, TYPE_LABEL[t]);
+        });
+        XLSX.writeFile(wb, `${dateStr()}_全部订单.xlsx`);
+      }
+
+      function exportFsiBatch() {
+        const r = state.results.fsi;
+        if (!r || !r.batchData) return;
+
+        const selected = r.batchData.filter((d) => d.checked);
+        if (!selected.length) {
+          alert("请先在 FSI 结果表格中勾选需要导出的订单行");
+          return;
+        }
+
+        const header = [
+          "*订单编号",
+          "*收件人",
+          "*国家",
+          "*地址1",
+          "地址2",
+          "*城市",
+          "*州",
+          "*邮政编码",
+          "电话",
+          "收件人邮箱",
+          "*货号",
+          "*数量",
+          "",
+        ];
+        const rows = selected.map((d) => [
+          d.po || "",
+          d.name || "",
+          "US",
+          d.addr1 || "",
+          d.addr2 || "",
+          d.city || "",
+          d.state || "",
+          d.zip || "",
+          d.phone || "",
+          d.email || "",
+          d.overseasSku || "",
+          d.qty || "",
+          d.warehouse || DEFAULT_WAREHOUSE,
+        ]);
+
+        const ws = XLSX.utils.aoa_to_sheet([header, ...rows]);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "商仓批量");
+        XLSX.writeFile(wb, `${dateStr()}_商仓批量.xlsx`);
       }
 
       async function copyTable(type, btn) {
@@ -985,6 +1164,9 @@
       document.querySelectorAll("[data-drop]").forEach(setupDrop);
 
       document.getElementById("btn-run").addEventListener("click", run);
+      document
+        .getElementById("btn-export-all")
+        .addEventListener("click", exportAll);
 
       document.getElementById("btn-clear").addEventListener("click", () => {
         state.files = { fsi: null, chewy: null, woot: null };
@@ -994,6 +1176,7 @@
         state.activeTab = null;
         ["sku", "wh", "fsi", "chewy", "woot"].forEach(updateDropUI);
         document.getElementById("results").hidden = true;
+        document.getElementById("btn-export-all").style.display = "none";
         document.getElementById("hint").textContent =
           "请选择需要处理的订单文件";
       });
