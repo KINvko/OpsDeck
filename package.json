@@ -1,9 +1,9 @@
 {
-  "name": "toolbox",
+  "name": "opsdeck",
   "version": "1.0.0",
   "private": true,
-  "type": "module",
   "scripts": {
-    "changelog": "node scripts/gen-changelog.mjs"
+    "changelog": "node scripts/gen-changelog.mjs",
+    "release": "node scripts/release.mjs"
   }
 }

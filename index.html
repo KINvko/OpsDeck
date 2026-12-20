@@ -884,19 +884,22 @@
       <div class="drawer-body" id="logBody"></div>
     </aside>
 
+    <!-- 更新记录数据（file:// 和 http:// 都能加载） -->
+    <script src="changelog.js"></script>
+
     <script>
       (function () {
         "use strict";
 
         /* =========================================================
-         *  工具配置：新增工具时，只需在这里 push 一项即可
+         *  工具配置：文件已统一放入 tools/ 目录
          * ========================================================= */
         const TOOLS = [
           {
             id: "aging",
             name: "超龄库存转换与拆分",
             desc: "上传原始明细，自动生成「超龄汇总宽表」「库龄拆分表」「库存拆分表」，按 120 天阈值筛选并高亮。",
-            file: "aging-stock.html",
+            file: "tools/aging-stock.html",
             icon: "📦",
             color: "#6366f1",
             soft: "#eef0ff",
@@ -905,7 +908,7 @@
             id: "inventory",
             name: "inventory 总库存生成",
             desc: "上传 5 份源文件并勾选发货日期，一键合并生成当期总库存表，SKU 自动标色。",
-            file: "inventory.html",
+            file: "tools/inventory.html",
             icon: "🧮",
             color: "#0ea5e9",
             soft: "#e6f6fe",
@@ -914,7 +917,7 @@
             id: "logistics",
             name: "物流查询批量处理",
             desc: "初始数据批量处理 + 物流查询收尾：自动识别三方仓 / EKY / DHL / 补发表，输出多张结果表并打包下载。",
-            file: "logistics-query.html",
+            file: "tools/logistics-query.html",
             icon: "🚚",
             color: "#f59e0b",
             soft: "#fff5e6",
@@ -923,7 +926,7 @@
             id: "convert",
             name: "数据格式转换",
             desc: "把多行文本一键合并成空格分隔的单行，方便粘贴到查询框，支持一键复制结果。",
-            file: "text-convert.html",
+            file: "tools/text-convert.html",
             icon: "✂️",
             color: "#10b981",
             soft: "#e6faf2",
@@ -932,7 +935,7 @@
             id: "rename",
             name: "Excel → 重命名指令",
             desc: "上传 Excel 文件，自动生成批量重命名命令，支持复制到剪贴板。",
-            file: "rename.html",
+            file: "tools/rename.html",
             icon: "📝",
             color: "#f43f5e",
             soft: "#fff0f2",
@@ -941,7 +944,7 @@
             id: "fcw-order",
             name: "FSI&CHEWY&WOOT订单格式转换",
             desc: "上传 FSI、CHEWY、WOOT 订单文件，自动生成标准化订单表格，支持导出 Excel。",
-            file: "FCW-order.html",
+            file: "tools/FCW-order.html",
             icon: "🗂️",
             color: "#8b5cf6",
             soft: "#f3e8ff",
@@ -950,7 +953,7 @@
             id: "quick-outbound",
             name: "快速出库单生成",
             desc: "上传出库单源文件(eky、趣加)，信息补全出库单表格，支持导出 Excel。",
-            file: "quick-outbound.html",
+            file: "tools/quick-outbound.html",
             icon: "📦",
             color: "#10b981",
             soft: "#e6faf2",
@@ -959,7 +962,7 @@
             id: "QJ-email",
             name: "趣加邮件生成",
             desc: "根据订单表生成趣加邮件内容",
-            file: "QJ-email.html",
+            file: "tools/QJ-email.html",
             icon: "📧",
             color: "#f59e0b",
             soft: "#fff5e6",
@@ -968,19 +971,24 @@
             id: "replenishment-order",
             name: "补发订单格式转换",
             desc: "将补发订单数据转换为统一格式领星系统模板，支持导出 Excel。",
-            file: "replenishment-order.html",
+            file: "tools/replenishment-order.html",
             icon: "🔄",
             color: "#8b5cf6",
             soft: "#f3e8ff",
           },
+          {
+            id: "re-shipping-label",
+            name: "退货面单格式转换",
+            desc: "将退货面单数据转换为统一格式，支持导出 Excel。",
+            file: "tools/re-shipping-label.html",
+            icon: "↩️",
+            color: "#f43f5e",
+            soft: "#fff0f2",
+          },
         ];
 
         /* =========================================================
-         *  更新记录 · 兜底数据
-         *  ---------------------------------------------------------
-         *  1) 真实数据来自同目录 changelog.json（由 scripts/gen-changelog.mjs 生成）
-         *  2) 通过 file:// 双击打开时 fetch 会被浏览器拦截，自动回退到这里
-         *  3) 如果暂时没接脚本，直接改这个数组也能生效
+         *  更新记录兜底数据（仅当 changelog.json 无法读取时显示）
          * ========================================================= */
         const LOG_FALLBACK = [
           {
@@ -1234,6 +1242,17 @@
 
         async function loadChangelog() {
           if (logCache) return logCache;
+
+          // 1) 优先用 changelog.js 注入的数据（本地双击也能显示真实记录）
+          if (
+            Array.isArray(window.CHANGELOG_DATA) &&
+            window.CHANGELOG_DATA.length
+          ) {
+            logCache = window.CHANGELOG_DATA;
+            return logCache;
+          }
+
+          // 2) 再尝试 fetch changelog.json（HTTP 部署场景）
           try {
             const res = await fetch("changelog.json", { cache: "no-cache" });
             if (res.ok) {
@@ -1244,8 +1263,10 @@
               }
             }
           } catch (e) {
-            /* file:// 或网络异常 → 用兜底数据 */
+            /* file:// 下会被拦截，正常 */
           }
+
+          // 3) 最后兜底
           logCache = LOG_FALLBACK;
           return logCache;
         }

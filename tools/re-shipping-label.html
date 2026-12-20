@@ -1,0 +1,1502 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>退货面单格式转换 · vite / 遥享退件预约</title>
+    <style>
+      :root {
+        --bg: #f5f7fb;
+        --card: #ffffff;
+        --ink: #0f172a;
+        --muted: #64748b;
+        --line: #e6ebf3;
+        --primary: #4f46e5;
+        --primary-dark: #4338ca;
+        --ok: #10b981;
+        --warn: #f59e0b;
+        --err: #ef4444;
+        --radius: 16px;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+      }
+      body {
+        margin: 0;
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+        background:
+          radial-gradient(
+            1100px 520px at 8% -12%,
+            #e6eaff 0%,
+            rgba(230, 234, 255, 0) 62%
+          ),
+          radial-gradient(
+            900px 480px at 98% 0%,
+            #e2fbf3 0%,
+            rgba(226, 251, 243, 0) 58%
+          ),
+          var(--bg);
+        color: var(--ink);
+        min-height: 100vh;
+        -webkit-font-smoothing: antialiased;
+      }
+      .wrap {
+        max-width: 1360px;
+        margin: 0 auto;
+        padding: 28px 22px 60px;
+      }
+
+      .hero {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 18px;
+        flex-wrap: wrap;
+        margin-bottom: 20px;
+      }
+      .hero h1 {
+        font-size: 24px;
+        margin: 0 0 6px;
+        letter-spacing: -0.4px;
+      }
+      .hero p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 13.5px;
+      }
+      .hero p code {
+        background: #eef1f8;
+        border-radius: 6px;
+        padding: 1px 6px;
+        font-size: 12.5px;
+        color: #475569;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      .status {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12.5px;
+        font-weight: 600;
+        padding: 8px 14px;
+        border-radius: 999px;
+        background: #fff;
+        border: 1px solid var(--line);
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .status .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--muted);
+      }
+      .status.loading .dot {
+        background: var(--warn);
+        animation: pulse 1.1s ease-in-out infinite;
+      }
+      .status.ok .dot {
+        background: var(--ok);
+      }
+      .status.err {
+        color: var(--err);
+        border-color: #fecaca;
+        background: #fff5f5;
+      }
+      .status.err .dot {
+        background: var(--err);
+      }
+      @keyframes pulse {
+        0%,
+        100% {
+          opacity: 1;
+          transform: scale(1);
+        }
+        50% {
+          opacity: 0.35;
+          transform: scale(0.82);
+        }
+      }
+
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        box-shadow: 0 10px 34px rgba(15, 23, 42, 0.06);
+        padding: 20px;
+      }
+      .card + .card {
+        margin-top: 18px;
+      }
+
+      .dropzone {
+        border: 2px dashed #cdd6e6;
+        border-radius: 14px;
+        padding: 44px 22px;
+        text-align: center;
+        cursor: pointer;
+        transition: 0.18s ease;
+        background: linear-gradient(180deg, #fbfcff, #f7f9ff);
+      }
+      .dropzone:hover {
+        border-color: var(--primary);
+        background: #f4f5ff;
+      }
+      .dropzone.drag {
+        border-color: var(--primary);
+        background: #eef0ff;
+        transform: scale(1.004);
+      }
+      .dropzone .icon {
+        width: 52px;
+        height: 52px;
+        margin: 0 auto 14px;
+        display: block;
+        color: var(--primary);
+        opacity: 0.9;
+      }
+      .dz-title {
+        font-size: 15px;
+        font-weight: 600;
+        margin-bottom: 6px;
+      }
+      .dz-sub {
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+
+      .manual {
+        margin-top: 14px;
+        padding: 14px 16px;
+        border-radius: 12px;
+        background: #fff8ee;
+        border: 1px solid #fde3b8;
+        color: #92400e;
+        font-size: 13px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        flex-wrap: wrap;
+      }
+      .manual p {
+        margin: 0;
+      }
+      .manual code {
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        font-size: 12.5px;
+      }
+
+      .btn {
+        appearance: none;
+        border: 1px solid transparent;
+        border-radius: 10px;
+        cursor: pointer;
+        font-size: 13.5px;
+        font-weight: 600;
+        padding: 10px 18px;
+        transition: 0.15s ease;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        line-height: 1;
+      }
+      .btn.primary {
+        background: var(--primary);
+        color: #fff;
+        box-shadow: 0 6px 18px rgba(79, 70, 229, 0.28);
+      }
+      .btn.primary:hover {
+        background: var(--primary-dark);
+        transform: translateY(-1px);
+      }
+      .btn.primary:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+        transform: none;
+        box-shadow: none;
+      }
+      .btn.ghost {
+        background: #fff;
+        border-color: var(--line);
+        color: #334155;
+      }
+      .btn.ghost:hover {
+        border-color: #c3cde0;
+        background: #f8fafc;
+      }
+
+      .toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+        margin-bottom: 16px;
+      }
+      .stats {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .stat {
+        background: #f7f9ff;
+        border: 1px solid var(--line);
+        border-radius: 11px;
+        padding: 9px 15px;
+        min-width: 104px;
+      }
+      .stat .k {
+        font-size: 11.5px;
+        color: var(--muted);
+        font-weight: 600;
+        letter-spacing: 0.3px;
+      }
+      .stat .v {
+        font-size: 18px;
+        font-weight: 700;
+        margin-top: 2px;
+        font-variant-numeric: tabular-nums;
+      }
+      .stat .v.ok {
+        color: var(--ok);
+      }
+      .stat .v.warn {
+        color: var(--warn);
+      }
+      .actions {
+        display: flex;
+        gap: 10px;
+      }
+
+      /* Tabs */
+      .tabs {
+        display: flex;
+        gap: 4px;
+        margin-bottom: 14px;
+        background: #f1f4fa;
+        padding: 4px;
+        border-radius: 12px;
+        width: fit-content;
+      }
+      .tab {
+        appearance: none;
+        border: none;
+        background: transparent;
+        cursor: pointer;
+        padding: 8px 18px;
+        border-radius: 9px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--muted);
+        transition: 0.15s;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .tab.active {
+        background: #fff;
+        color: var(--primary);
+        box-shadow: 0 2px 8px rgba(79, 70, 229, 0.12);
+      }
+      .tab .cnt {
+        display: inline-block;
+        background: #e3e8f7;
+        color: #5a6494;
+        border-radius: 999px;
+        padding: 1px 8px;
+        font-size: 11px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+      .tab.active .cnt {
+        background: #e0e3ff;
+        color: var(--primary);
+      }
+
+      .tab-panel.hidden {
+        display: none;
+      }
+
+      .table-wrap {
+        max-height: 560px;
+        overflow: auto;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #fff;
+      }
+      table {
+        border-collapse: separate;
+        border-spacing: 0;
+        width: 100%;
+        font-size: 12.5px;
+      }
+      thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: #f4f6fb;
+        padding: 11px 12px;
+        text-align: left;
+        font-weight: 700;
+        color: #475569;
+        border-bottom: 1px solid var(--line);
+        white-space: nowrap;
+        font-size: 12px;
+      }
+      tbody td {
+        padding: 10px 12px;
+        border-bottom: 1px solid #f1f4f9;
+        white-space: nowrap;
+        color: #1e293b;
+      }
+      tbody tr:last-child td {
+        border-bottom: none;
+      }
+      tbody tr:hover td {
+        background: #fafbff;
+      }
+      td.idx {
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+        width: 44px;
+      }
+      td.num {
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+      }
+      td.mono {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+      }
+      .badge {
+        display: inline-block;
+        font-size: 10.5px;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: 999px;
+        margin-left: 6px;
+        vertical-align: middle;
+      }
+      .badge.warn {
+        background: #fef3c7;
+        color: #b45309;
+      }
+
+      .hidden {
+        display: none !important;
+      }
+
+      .toast {
+        position: fixed;
+        left: 50%;
+        bottom: 32px;
+        transform: translate(-50%, 24px);
+        background: #0f172a;
+        color: #fff;
+        padding: 12px 22px;
+        border-radius: 12px;
+        font-size: 13.5px;
+        box-shadow: 0 14px 40px rgba(15, 23, 42, 0.3);
+        opacity: 0;
+        pointer-events: none;
+        transition: 0.24s cubic-bezier(0.2, 0.8, 0.3, 1);
+        z-index: 99;
+      }
+      .toast.show {
+        opacity: 1;
+        transform: translate(-50%, 0);
+      }
+      .toast.err {
+        background: #dc2626;
+      }
+
+      ::-webkit-scrollbar {
+        height: 10px;
+        width: 10px;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #d5dced;
+        border-radius: 99px;
+        border: 2px solid #fff;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: #bcc7dd;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="hero">
+        <div>
+          <h1>退货面单格式转换</h1>
+          <p>
+            源表 <code>退货面单TEST</code> → 按
+            <code>创建仓库</code> 自动分流：<code>安美</code> →
+            遥享退件预约；其余 → vite退货面单
+          </p>
+        </div>
+        <div id="libStatus" class="status loading">
+          <span class="dot"></span
+          ><span id="libStatusText">正在加载解析库…</span>
+        </div>
+      </header>
+
+      <section class="card">
+        <div id="dropzone" class="dropzone">
+          <svg
+            class="icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M12 16V4m0 0L8 8m4-4l4 4" />
+            <path d="M20 16.5V19a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2.5" />
+          </svg>
+          <div class="dz-title">拖拽 Excel 文件到此处，或点击选择</div>
+          <div class="dz-sub">支持 .xlsx / .xls，读取第一张工作表</div>
+          <input type="file" id="fileInput" accept=".xlsx,.xls" hidden />
+        </div>
+
+        <div id="manualWrap" class="manual hidden">
+          <p>
+            ⚠️ 所有 CDN 均加载失败。请手动选择本地的
+            <code>xlsx.full.min.js</code> 文件（SheetJS 库），加载后可正常解析。
+          </p>
+          <label class="btn ghost"
+            >选择本地库<input type="file" id="libInput" accept=".js" hidden
+          /></label>
+        </div>
+      </section>
+
+      <section id="resultSection" class="card hidden">
+        <div class="toolbar">
+          <div class="stats">
+            <div class="stat">
+              <div class="k">vite 退货面单</div>
+              <div class="v ok" id="statVite">0</div>
+            </div>
+            <div class="stat">
+              <div class="k">遥享退件预约</div>
+              <div class="v ok" id="statYao">0</div>
+            </div>
+            <div class="stat">
+              <div class="k">默认兜底地址</div>
+              <div class="v warn" id="statDefault">0</div>
+            </div>
+            <div class="stat">
+              <div class="k">尺寸超限预警</div>
+              <div class="v warn" id="statOver">0</div>
+            </div>
+          </div>
+          <div class="actions">
+            <button id="clearBtn" class="btn ghost">清空</button>
+            <button id="exportBtn" class="btn primary">⬇ 导出全部</button>
+          </div>
+        </div>
+
+        <div class="tabs">
+          <button class="tab active" data-tab="vite">
+            vite退货面单 <span class="cnt" id="tabCntVite">0</span>
+          </button>
+          <button class="tab" data-tab="yao">
+            遥享退件预约 <span class="cnt" id="tabCntYao">0</span>
+          </button>
+        </div>
+
+        <div id="panelVite" class="tab-panel">
+          <div class="table-wrap">
+            <table id="tblVite">
+              <thead></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div id="panelYao" class="tab-panel hidden">
+          <div class="table-wrap">
+            <table id="tblYao">
+              <thead></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+    <div id="toast" class="toast"></div>
+
+    <script>
+      (function () {
+        "use strict";
+
+        /* =========================================================
+         * 1. XLSX 库：多 CDN 备用加载 + 超时 + 本地兜底
+         * ========================================================= */
+        const CDN_LIST = [
+          "https://cdn.staticfile.net/xlsx/0.18.5/xlsx.full.min.js",
+          "https://cdn.bootcdn.net/ajax/libs/xlsx/0.18.5/xlsx.full.min.js",
+          "https://lib.baomitu.com/xlsx/0.18.5/xlsx.full.min.js",
+          "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js",
+          "https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js",
+          "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js",
+          "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js",
+        ];
+
+        const $ = (id) => document.getElementById(id);
+        const statusEl = $("libStatus"),
+          statusTextEl = $("libStatusText");
+
+        function setStatus(text, type) {
+          statusTextEl.textContent = text;
+          statusEl.className = "status " + (type || "");
+        }
+
+        function loadScript(url, timeout) {
+          return new Promise((resolve, reject) => {
+            const s = document.createElement("script");
+            let settled = false;
+            const finish = (ok, err) => {
+              if (settled) return;
+              settled = true;
+              clearTimeout(timer);
+              if (ok) resolve(url);
+              else {
+                try {
+                  s.remove();
+                } catch (e) {}
+                reject(err);
+              }
+            };
+            const timer = setTimeout(
+              () => finish(false, new Error("timeout")),
+              timeout || 10000,
+            );
+            s.onload = () => finish(true);
+            s.onerror = () => finish(false, new Error("network error"));
+            s.async = true;
+            s.src = url;
+            document.head.appendChild(s);
+          });
+        }
+
+        let xlsxPromise = null;
+
+        function ensureXLSX() {
+          if (window.XLSX) return Promise.resolve(window.XLSX);
+          if (xlsxPromise) return xlsxPromise;
+
+          xlsxPromise = (async () => {
+            for (let i = 0; i < CDN_LIST.length; i++) {
+              setStatus(
+                "正在加载解析库 (" + (i + 1) + "/" + CDN_LIST.length + ")…",
+                "loading",
+              );
+              try {
+                await loadScript(CDN_LIST[i], 9000);
+                if (window.XLSX) {
+                  setStatus("解析库已就绪", "ok");
+                  return window.XLSX;
+                }
+                console.warn("[XLSX] 脚本已加载但未挂载全局对象:", CDN_LIST[i]);
+              } catch (err) {
+                console.warn("[XLSX] 源加载失败:", CDN_LIST[i], err.message);
+              }
+            }
+            throw new Error("ALL_CDN_FAILED");
+          })();
+
+          xlsxPromise.catch(() => {
+            xlsxPromise = null;
+          });
+          return xlsxPromise;
+        }
+
+        $("libInput").addEventListener("change", async (e) => {
+          const f = e.target.files && e.target.files[0];
+          if (!f) return;
+          try {
+            setStatus("正在加载本地库…", "loading");
+            const url = URL.createObjectURL(f);
+            await loadScript(url, 15000);
+            if (!window.XLSX) throw new Error("不是有效的 XLSX 库文件");
+            setStatus("解析库已就绪（本地）", "ok");
+            $("manualWrap").classList.add("hidden");
+            toast("XLSX 解析库加载成功");
+          } catch (err) {
+            setStatus("本地库加载失败", "err");
+            toast("本地库加载失败：" + err.message, true);
+          }
+          e.target.value = "";
+        });
+
+        /* =========================================================
+         * 2. 常量与映射
+         * ========================================================= */
+        const VITE_HEADERS = [
+          "订单号",
+          "发货人姓名",
+          "发货人地址1",
+          "发货人邮编",
+          "发货人省州",
+          "发货人城市",
+          "发货人电话",
+          "产品的SKU",
+          "重量（重量/kg*2.2046）、取一位小数 例如：10.22，取10.3（磅）",
+          "长/cm*0.3937  取整数 、例如：10.2，取11（英寸）",
+          "宽/cm*0.3937  取整数 、例如：10.2，取11（英寸）",
+          "高/cm*0.3937  取整数 、例如：10.2，取11（英寸）",
+          "vite地址",
+        ];
+
+        const YAO_HEADERS = [
+          "订单编号",
+          "物流商(可选)",
+          "物流方式(可选)",
+          "发件人",
+          "发件公司(可选)",
+          "发件街道地址1",
+          "发件街道地址2(可选)",
+          "发件城市",
+          "发件洲简写",
+          "发件国家简写",
+          "发件邮编",
+          "发件人电话",
+          "收件人名",
+          "收件公司(可选)",
+          "收件街道地址1",
+          "收件街道地址2",
+          "收件人城市",
+          "收件洲简写",
+          "收件国家",
+          "收件地址邮编",
+          "收件人电话",
+          "包裹数(同类箱数)",
+          "包裹重量(LB)",
+          "包裹长(INCH)",
+          "包裹宽(INCH)",
+          "包裹高(INCH)",
+          "保险(每个包裹)(选填)",
+          "包裹参考信息(选填)",
+          "Delivery Confirmation",
+        ];
+
+        // Sheet4 映射：后台退货地址 → vite 地址
+        const RETURN_ADDRS = [
+          {
+            addr: "410 BUSINESS CENTER CT STE 28",
+            vite: "EKY TECH LOG INC NBKXKJ-XJ",
+            shops: ["新锦-US"],
+          },
+          {
+            addr: "410 BUSINESS CENTER CT UNIT 28",
+            vite: "EKY TECH LOG INC NBKXKJ-MGS",
+            shops: ["美格斯-US"],
+          },
+          {
+            addr: "410 Business Center Ct, A-28",
+            vite: "EKY TECH LOG INC NBKXKJ-LY",
+            shops: ["鲤跃-US"],
+          },
+          {
+            addr: "410 BUSINESS CENTER CT FL-28",
+            vite: "EKY TECH LOG INC NBKXKJ-HQ",
+            shops: ["禾起-US"],
+          },
+          {
+            addr: "410 BUSINESS CENTER CT T-28",
+            vite: "EKY TECH LOG INC NBKXKJ-KX",
+            shops: ["凯轩-US", "KAISHINE-US"],
+          },
+          {
+            addr: "410 BUSINESS CENTER CT SUITE28",
+            vite: "EKY TECH LOG INC NBKXKJ-FLY",
+            shops: ["福禄洋-US"],
+          },
+          {
+            addr: "410 Business Center Ct, #28",
+            vite: "EKY TECH LOG INC NBKXKJ-GLM",
+            shops: ["咕噜喵-US"],
+          },
+          {
+            addr: "410 Business Center Ct, B-28",
+            vite: "EKY TECH LOG INC NBKXKJ-YX",
+            shops: ["遥享-US"],
+          },
+          {
+            addr: "410 Business Center Ct, BL.28",
+            vite: "EKY TECH LOG INC NBKXKJ-ALD",
+            shops: ["奥兰达-US"],
+          },
+        ];
+        const DEFAULT_VITE = "EKY TECH LOG INCNBKXKJ";
+
+        const addrKey = (s) =>
+          norm(s)
+            .toUpperCase()
+            .replace(/[^A-Z0-9]/g, "");
+        const ADDR_MAP = new Map(
+          RETURN_ADDRS.map((r) => [addrKey(r.addr), r.vite]),
+        );
+        const SHOP_MAP = new Map();
+        RETURN_ADDRS.forEach((r) =>
+          r.shops.forEach((s) => SHOP_MAP.set(s.toUpperCase(), r.vite)),
+        );
+
+        /* =========================================================
+         * 3. 工具函数
+         * ========================================================= */
+        function norm(v) {
+          if (v === null || v === undefined) return "";
+          return String(v)
+            .replace(/\u00a0/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+        }
+        function clean(v) {
+          let s = norm(v);
+          s = s.replace(/[\s,，;；]+$/, "");
+          return s;
+        }
+        function toNum(v) {
+          if (v === null || v === undefined || v === "") return "";
+          if (typeof v === "number") return isNaN(v) ? "" : v;
+          const n = parseFloat(String(v).replace(/[^\d.\-]/g, ""));
+          return isNaN(n) ? "" : n;
+        }
+        function esc(v) {
+          return String(v === null || v === undefined ? "" : v)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+        }
+        function pad2(n) {
+          return String(n).padStart(2, "0");
+        }
+        function todayStr() {
+          const d = new Date();
+          return d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate());
+        }
+        function dimsToMaxSide(len, wid, hei) {
+          const arr = [len, wid, hei]
+            .map(Number)
+            .filter((n) => !isNaN(n) && n > 0);
+          return arr.length ? Math.max(...arr) : 0;
+        }
+        function dimsToGirth(len, wid, hei) {
+          const arr = [len, wid, hei]
+            .map(Number)
+            .filter((n) => !isNaN(n) && n > 0)
+            .sort((a, b) => b - a);
+          if (arr.length < 3) return "";
+          return Math.ceil(arr[0] + (arr[1] + arr[2]) * 2);
+        }
+        function isOver(r) {
+          return r.maxSide > 104 || (r.girth !== "" && r.girth > 161);
+        }
+
+        function resolveVite(recvAddr, shop) {
+          const ak = addrKey(recvAddr);
+          if (ak && ADDR_MAP.has(ak))
+            return { vite: ADDR_MAP.get(ak), matched: true };
+          const sk = norm(shop).toUpperCase();
+          if (sk && SHOP_MAP.has(sk))
+            return { vite: SHOP_MAP.get(sk), matched: true };
+          return { vite: DEFAULT_VITE, matched: false };
+        }
+
+        /* =========================================================
+         * 4. 解析 + 转换
+         * ========================================================= */
+        let viteRows = [];
+        let yaoRows = [];
+
+        function findHeaderRow(matrix) {
+          const limit = Math.min(matrix.length, 15);
+          for (let i = 0; i < limit; i++) {
+            const r = (matrix[i] || []).map((c) =>
+              String(c == null ? "" : c).replace(/\s/g, ""),
+            );
+            const hasOrder = r.some(
+              (c) => c.includes("订单号") || c.includes("订单编号"),
+            );
+            const hasSku = r.some((c) => c.toUpperCase().includes("SKU"));
+            if (hasOrder && hasSku) return i;
+          }
+          return -1;
+        }
+
+        function buildIndex(headerRow) {
+          const h = headerRow.map((c) =>
+            String(c == null ? "" : c).replace(/\s/g, ""),
+          );
+          const find = (pred) => {
+            for (let i = 0; i < h.length; i++) if (pred(h[i], i)) return i;
+            return -1;
+          };
+
+          const idx = {
+            shop: find((x) => x.includes("店铺") && !x.includes("收货")),
+            order: find((x) => x.includes("订单号")),
+            sName: find((x) => x.includes("发货人姓名")),
+            sAddr1: find((x) => x.includes("发货人地址1")),
+            sZip: find((x) => x.includes("发货人邮编")),
+            sState: find((x) => x.includes("发货人省州")),
+            sCity: find((x) => x.includes("发货人城市")),
+            sPhone: find((x) => x.includes("发货人电话")),
+            rName: find((x) => x.includes("收货人名字")),
+            rAddr1: find((x) => x.includes("收货人地址1")),
+            rZip: find((x) => x.includes("收货人邮编")),
+            rState: find((x) => x.includes("收货人省/州")),
+            rCity: find((x) => x.includes("收货人府/城市")),
+            rPhone: find((x) => x.includes("收货人电话")),
+            sku: find((x) => x.toUpperCase().includes("SKU")),
+            weight: find((x) => x.startsWith("重量")),
+            len: find((x) => x.startsWith("长/")),
+            wid: find((x) => x.startsWith("宽/")),
+            hei: find((x) => x.startsWith("高/")),
+            warehouse: find((x) => x.includes("创建仓库")),
+          };
+
+          // 地址2 可能出现两次：发货人地址2（先出现）与 收货人地址2（后出现）
+          const addr2Cols = [];
+          h.forEach((x, i) => {
+            if (x === "地址2" || x === "地址2(可选)" || x === "地址2（可选）")
+              addr2Cols.push(i);
+          });
+          idx.sAddr2 = addr2Cols.length >= 1 ? addr2Cols[0] : -1;
+          idx.rAddr2 = addr2Cols.length >= 2 ? addr2Cols[1] : -1;
+
+          return idx;
+        }
+
+        function validateIndex(idx) {
+          const required = [
+            ["order", "订单号"],
+            ["sName", "发货人姓名"],
+            ["sAddr1", "发货人地址1"],
+            ["sZip", "发货人邮编"],
+            ["sState", "发货人省州"],
+            ["sCity", "发货人城市"],
+            ["sPhone", "发货人电话"],
+            ["weight", "重量"],
+            ["len", "长"],
+            ["wid", "宽"],
+            ["hei", "高"],
+          ];
+          const missing = required
+            .filter(([k]) => idx[k] < 0)
+            .map(([, label]) => label);
+          if (missing.length)
+            throw new Error("源表缺少必需列：" + missing.join("、"));
+        }
+
+        function transform(matrix, headerIdx, idx) {
+          const v = [],
+            y = [];
+          for (let i = headerIdx + 1; i < matrix.length; i++) {
+            const r = matrix[i];
+            if (!r || !r.length) continue;
+            if (r.every((c) => c === "" || c === null || c === undefined))
+              continue;
+
+            const order = clean(r[idx.order]);
+            if (!order) continue;
+
+            const warehouseRaw =
+              idx.warehouse >= 0 ? clean(r[idx.warehouse]) : "";
+            const isYao =
+              warehouseRaw === "安美" || warehouseRaw.toUpperCase() === "ANMEI";
+
+            const sState = clean(r[idx.sState]).toUpperCase();
+            const weight = toNum(r[idx.weight]);
+            const len = toNum(r[idx.len]);
+            const wid = toNum(r[idx.wid]);
+            const hei = toNum(r[idx.hei]);
+            const maxSide = dimsToMaxSide(len, wid, hei);
+            const girth = dimsToGirth(len, wid, hei);
+
+            if (isYao) {
+              y.push({
+                order,
+                sName: clean(r[idx.sName]),
+                sAddr1: clean(r[idx.sAddr1]),
+                sAddr2: idx.sAddr2 >= 0 ? clean(r[idx.sAddr2]) : "",
+                sCity: clean(r[idx.sCity]),
+                sState,
+                sZip: clean(r[idx.sZip]),
+                sPhone: clean(r[idx.sPhone]),
+                rName: idx.rName >= 0 ? clean(r[idx.rName]) : "",
+                rAddr1: idx.rAddr1 >= 0 ? clean(r[idx.rAddr1]) : "",
+                rAddr2: idx.rAddr2 >= 0 ? clean(r[idx.rAddr2]) : "",
+                rCity: idx.rCity >= 0 ? clean(r[idx.rCity]) : "",
+                rState:
+                  idx.rState >= 0 ? clean(r[idx.rState]).toUpperCase() : "",
+                rZip: idx.rZip >= 0 ? clean(r[idx.rZip]) : "",
+                rPhone: idx.rPhone >= 0 ? clean(r[idx.rPhone]) : "",
+                weight,
+                len,
+                wid,
+                hei,
+                maxSide,
+                girth,
+              });
+            } else {
+              const recvAddr = idx.rAddr1 >= 0 ? clean(r[idx.rAddr1]) : "";
+              const shop = idx.shop >= 0 ? clean(r[idx.shop]) : "";
+              const { vite, matched } = resolveVite(recvAddr, shop);
+              v.push({
+                order,
+                sName: clean(r[idx.sName]),
+                sAddr1: clean(r[idx.sAddr1]),
+                sZip: clean(r[idx.sZip]),
+                sState,
+                sCity: clean(r[idx.sCity]),
+                sPhone: clean(r[idx.sPhone]),
+                sku: idx.sku >= 0 ? clean(r[idx.sku]) : "",
+                weight,
+                len,
+                wid,
+                hei,
+                vite,
+                matched,
+                maxSide,
+                girth,
+              });
+            }
+          }
+          return { viteRows: v, yaoRows: y };
+        }
+
+        /* =========================================================
+         * 5. 渲染
+         * ========================================================= */
+        function render() {
+          // ---- vite 表 ----
+          const vT = document.querySelector("#tblVite thead");
+          const vB = document.querySelector("#tblVite tbody");
+          const vCols = [
+            "#",
+            "订单号",
+            "发货人姓名",
+            "发货人地址1",
+            "发货人邮编",
+            "发货人省州",
+            "发货人城市",
+            "发货人电话",
+            "产品的SKU",
+            "重量(lb)",
+            "长(in)",
+            "宽(in)",
+            "高(in)",
+            "vite地址",
+            "最长边/围长",
+          ];
+          vT.innerHTML =
+            "<tr>" +
+            vCols
+              .map(
+                (c, i) =>
+                  "<th" +
+                  (i >= 9 && i <= 12 ? ' style="text-align:right"' : "") +
+                  ">" +
+                  esc(c) +
+                  "</th>",
+              )
+              .join("") +
+            "</tr>";
+          vB.innerHTML = viteRows
+            .map((r, i) => {
+              const over = isOver(r);
+              return (
+                "<tr>" +
+                '<td class="idx">' +
+                (i + 1) +
+                "</td>" +
+                '<td class="mono">' +
+                esc(r.order) +
+                "</td>" +
+                "<td>" +
+                esc(r.sName) +
+                "</td>" +
+                "<td>" +
+                esc(r.sAddr1) +
+                "</td>" +
+                '<td class="mono">' +
+                esc(r.sZip) +
+                "</td>" +
+                '<td class="mono">' +
+                esc(r.sState) +
+                "</td>" +
+                "<td>" +
+                esc(r.sCity) +
+                "</td>" +
+                '<td class="mono">' +
+                esc(r.sPhone) +
+                "</td>" +
+                '<td class="mono">' +
+                esc(r.sku) +
+                "</td>" +
+                '<td class="num">' +
+                esc(r.weight) +
+                "</td>" +
+                '<td class="num">' +
+                esc(r.len) +
+                "</td>" +
+                '<td class="num">' +
+                esc(r.wid) +
+                "</td>" +
+                '<td class="num">' +
+                esc(r.hei) +
+                "</td>" +
+                '<td class="mono">' +
+                esc(r.vite) +
+                "</td>" +
+                '<td class="num">' +
+                esc(r.maxSide) +
+                " / " +
+                esc(r.girth) +
+                (over ? '<span class="badge warn">超限</span>' : "") +
+                "</td>" +
+                "</tr>"
+              );
+            })
+            .join("");
+
+          // ---- 遥享表 ----
+          const yT = document.querySelector("#tblYao thead");
+          const yB = document.querySelector("#tblYao tbody");
+          const yCols = [
+            "#",
+            "订单编号",
+            "发件人",
+            "发件地址1",
+            "发件地址2",
+            "发件城市",
+            "发件洲",
+            "发件邮编",
+            "发件电话",
+            "收件人名",
+            "收件地址1",
+            "收件地址2",
+            "收件人城市",
+            "收件洲",
+            "收件邮编",
+            "收件电话",
+            "重量(LB)",
+            "长(in)",
+            "宽(in)",
+            "高(in)",
+            "包裹数",
+            "Delivery",
+          ];
+          yT.innerHTML =
+            "<tr>" +
+            yCols
+              .map(
+                (c, i) =>
+                  "<th" +
+                  (i >= 16 && i <= 19 ? ' style="text-align:right"' : "") +
+                  ">" +
+                  esc(c) +
+                  "</th>",
+              )
+              .join("") +
+            "</tr>";
+          yB.innerHTML = yaoRows
+            .map((r, i) => {
+              return (
+                "<tr>" +
+                '<td class="idx">' +
+                (i + 1) +
+                "</td>" +
+                '<td class="mono">' +
+                esc(r.order) +
+                "</td>" +
+                "<td>" +
+                esc(r.sName) +
+                "</td>" +
+                "<td>" +
+                esc(r.sAddr1) +
+                "</td>" +
+                "<td>" +
+                esc(r.sAddr2) +
+                "</td>" +
+                "<td>" +
+                esc(r.sCity) +
+                "</td>" +
+                '<td class="mono">' +
+                esc(r.sState) +
+                "</td>" +
+                '<td class="mono">' +
+                esc(r.sZip) +
+                "</td>" +
+                '<td class="mono">' +
+                esc(r.sPhone) +
+                "</td>" +
+                "<td>" +
+                esc(r.rName) +
+                "</td>" +
+                "<td>" +
+                esc(r.rAddr1) +
+                "</td>" +
+                "<td>" +
+                esc(r.rAddr2) +
+                "</td>" +
+                "<td>" +
+                esc(r.rCity) +
+                "</td>" +
+                '<td class="mono">' +
+                esc(r.rState) +
+                "</td>" +
+                '<td class="mono">' +
+                esc(r.rZip) +
+                "</td>" +
+                '<td class="mono">' +
+                esc(r.rPhone) +
+                "</td>" +
+                '<td class="num">' +
+                esc(r.weight) +
+                "</td>" +
+                '<td class="num">' +
+                esc(r.len) +
+                "</td>" +
+                '<td class="num">' +
+                esc(r.wid) +
+                "</td>" +
+                '<td class="num">' +
+                esc(r.hei) +
+                "</td>" +
+                '<td class="num">1</td>' +
+                '<td class="mono">none</td>' +
+                "</tr>"
+              );
+            })
+            .join("");
+
+          // ---- 统计 ----
+          $("statVite").textContent = viteRows.length;
+          $("statYao").textContent = yaoRows.length;
+          $("statDefault").textContent = viteRows.filter(
+            (r) => !r.matched,
+          ).length;
+          $("statOver").textContent =
+            viteRows.filter(isOver).length + yaoRows.filter(isOver).length;
+          $("tabCntVite").textContent = viteRows.length;
+          $("tabCntYao").textContent = yaoRows.length;
+        }
+
+        /* =========================================================
+         * 6. 文件读取
+         * ========================================================= */
+        async function handleFile(file) {
+          if (!file) return;
+          if (!/\.(xlsx|xls|csv)$/i.test(file.name)) {
+            toast("请选择 .xlsx / .xls 文件", true);
+            return;
+          }
+
+          let XLSX;
+          try {
+            XLSX = await ensureXLSX();
+          } catch (e) {
+            setStatus("CDN 加载失败，请手动加载本地库", "err");
+            $("manualWrap").classList.remove("hidden");
+            toast("XLSX 库加载失败，请手动选择本地 xlsx.full.min.js", true);
+            return;
+          }
+
+          try {
+            setStatus("正在解析文件…", "loading");
+            const buf = await file.arrayBuffer();
+            const wb = XLSX.read(new Uint8Array(buf), { type: "array" });
+            const wsName = wb.SheetNames[0];
+            if (!wsName) throw new Error("工作簿中没有工作表");
+            const ws = wb.Sheets[wsName];
+            const matrix = XLSX.utils.sheet_to_json(ws, {
+              header: 1,
+              raw: true,
+              defval: "",
+              blankrows: false,
+            });
+            if (!matrix.length) throw new Error("工作表内容为空");
+
+            const headerIdx = findHeaderRow(matrix);
+            if (headerIdx < 0)
+              throw new Error("未找到表头行（需包含“订单号”与“产品的SKU”列）");
+
+            const idx = buildIndex(matrix[headerIdx]);
+            validateIndex(idx);
+
+            const result = transform(matrix, headerIdx, idx);
+            if (!result.viteRows.length && !result.yaoRows.length) {
+              throw new Error("没有解析到有效数据行");
+            }
+
+            viteRows = result.viteRows;
+            yaoRows = result.yaoRows;
+            render();
+            $("resultSection").classList.remove("hidden");
+            setStatus("解析库已就绪", "ok");
+            toast(
+              "转换完成：vite " +
+                viteRows.length +
+                " 行 · 遥享 " +
+                yaoRows.length +
+                " 行",
+            );
+            $("resultSection").scrollIntoView({
+              behavior: "smooth",
+              block: "nearest",
+            });
+          } catch (err) {
+            console.error(err);
+            setStatus("解析失败", "err");
+            toast("解析失败：" + err.message, true);
+          }
+        }
+
+        /* =========================================================
+         * 7. 导出
+         * ========================================================= */
+        function exportViteFile() {
+          if (!viteRows.length) return false;
+          const aoa = [VITE_HEADERS.slice()];
+          viteRows.forEach((r) => {
+            aoa.push([
+              r.order,
+              r.sName,
+              r.sAddr1,
+              r.sZip,
+              r.sState,
+              r.sCity,
+              r.sPhone,
+              r.sku,
+              r.weight,
+              r.len,
+              r.wid,
+              r.hei,
+              r.vite,
+            ]);
+          });
+          const ws = XLSX.utils.aoa_to_sheet(aoa);
+          ws["!cols"] = [
+            { wch: 22 },
+            { wch: 14 },
+            { wch: 32 },
+            { wch: 12 },
+            { wch: 10 },
+            { wch: 16 },
+            { wch: 14 },
+            { wch: 20 },
+            { wch: 14 },
+            { wch: 9 },
+            { wch: 9 },
+            { wch: 9 },
+            { wch: 30 },
+          ];
+          const wb = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
+          XLSX.writeFile(wb, todayStr() + "_退货面单_影刀.xlsx");
+          return true;
+        }
+
+        function exportYaoFile() {
+          if (!yaoRows.length) return false;
+          const aoa = [YAO_HEADERS.slice()];
+          yaoRows.forEach((r) => {
+            aoa.push([
+              r.order,
+              "",
+              "",
+              r.sName,
+              "",
+              r.sAddr1,
+              r.sAddr2,
+              r.sCity,
+              r.sState,
+              "US",
+              r.sZip,
+              r.sPhone,
+              r.rName,
+              "",
+              r.rAddr1,
+              r.rAddr2,
+              r.rCity,
+              r.rState,
+              "US",
+              r.rZip,
+              r.rPhone,
+              1,
+              r.weight,
+              r.len,
+              r.wid,
+              r.hei,
+              "",
+              "",
+              "none",
+            ]);
+          });
+          const ws = XLSX.utils.aoa_to_sheet(aoa);
+          ws["!cols"] = [
+            { wch: 22 },
+            { wch: 12 },
+            { wch: 12 },
+            { wch: 18 },
+            { wch: 14 },
+            { wch: 28 },
+            { wch: 18 },
+            { wch: 16 },
+            { wch: 10 },
+            { wch: 12 },
+            { wch: 12 },
+            { wch: 16 },
+            { wch: 28 },
+            { wch: 14 },
+            { wch: 28 },
+            { wch: 18 },
+            { wch: 14 },
+            { wch: 10 },
+            { wch: 8 },
+            { wch: 14 },
+            { wch: 14 },
+            { wch: 14 },
+            { wch: 12 },
+            { wch: 10 },
+            { wch: 10 },
+            { wch: 10 },
+            { wch: 18 },
+            { wch: 18 },
+            { wch: 18 },
+          ];
+          const wb = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
+          XLSX.writeFile(wb, todayStr() + "_遥享退件预约.xlsx");
+          return true;
+        }
+
+        function exportAll() {
+          if (!viteRows.length && !yaoRows.length) {
+            toast("没有可导出的数据", true);
+            return;
+          }
+          if (!window.XLSX) {
+            toast("XLSX 库未就绪", true);
+            return;
+          }
+
+          const hasV = viteRows.length > 0;
+          const hasY = yaoRows.length > 0;
+
+          if (hasV) exportViteFile();
+          if (hasY) {
+            if (hasV) {
+              // 间隔触发第二个文件，避免浏览器拦截多文件下载
+              setTimeout(() => {
+                exportYaoFile();
+                toast("已导出 2 个文件");
+              }, 450);
+            } else {
+              exportYaoFile();
+              toast("已导出 1 个文件");
+            }
+          } else if (hasV) {
+            toast("已导出 1 个文件");
+          }
+        }
+
+        /* =========================================================
+         * 8. Toast + 事件绑定
+         * ========================================================= */
+        let toastTimer = null;
+        function toast(msg, isErr) {
+          const el = $("toast");
+          el.textContent = msg;
+          el.className = "toast show" + (isErr ? " err" : "");
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => {
+            el.className = "toast" + (isErr ? " err" : "");
+          }, 2600);
+        }
+
+        const dz = $("dropzone");
+        const fileInput = $("fileInput");
+
+        dz.addEventListener("click", () => fileInput.click());
+        fileInput.addEventListener("change", (e) => {
+          const f = e.target.files && e.target.files[0];
+          if (f) handleFile(f);
+          e.target.value = "";
+        });
+
+        ["dragenter", "dragover"].forEach((ev) =>
+          dz.addEventListener(ev, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dz.classList.add("drag");
+          }),
+        );
+        ["dragleave", "drop"].forEach((ev) =>
+          dz.addEventListener(ev, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dz.classList.remove("drag");
+          }),
+        );
+        dz.addEventListener("drop", (e) => {
+          const f =
+            e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+          if (f) handleFile(f);
+        });
+
+        ["dragover", "drop"].forEach((ev) =>
+          window.addEventListener(ev, (e) => {
+            e.preventDefault();
+          }),
+        );
+
+        // Tabs
+        document.querySelectorAll(".tab").forEach((tab) => {
+          tab.addEventListener("click", () => {
+            document
+              .querySelectorAll(".tab")
+              .forEach((t) => t.classList.remove("active"));
+            tab.classList.add("active");
+            const name = tab.dataset.tab;
+            $("panelVite").classList.toggle("hidden", name !== "vite");
+            $("panelYao").classList.toggle("hidden", name !== "yao");
+          });
+        });
+
+        $("exportBtn").addEventListener("click", exportAll);
+        $("clearBtn").addEventListener("click", () => {
+          viteRows = [];
+          yaoRows = [];
+          $("resultSection").classList.add("hidden");
+          document.querySelector("#tblVite thead").innerHTML = "";
+          document.querySelector("#tblVite tbody").innerHTML = "";
+          document.querySelector("#tblYao thead").innerHTML = "";
+          document.querySelector("#tblYao tbody").innerHTML = "";
+          toast("已清空");
+        });
+
+        /* =========================================================
+         * 9. 启动：预加载 XLSX
+         * ========================================================= */
+        ensureXLSX().catch(() => {
+          setStatus("CDN 加载失败，请手动加载本地库", "err");
+          $("manualWrap").classList.remove("hidden");
+        });
+      })();
+    </script>
+  </body>
+</html>
