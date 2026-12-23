@@ -3,6 +3,10 @@
     "date": "2026-12-23",
     "items": [
       {
+        "type": "fix",
+        "text": "补发订单格式转换sku取值错误修复"
+      },
+      {
         "type": "feat",
         "text": "新增Track123 物流查询"
       }
