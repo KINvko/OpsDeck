@@ -467,7 +467,7 @@
             };
             input.addEventListener("change", checkValue);
             input.addEventListener("input", checkValue);
-            checkValue(); // 初始化时检查一次
+            checkValue();
           });
         };
 
@@ -690,17 +690,13 @@
 
         /* ===================== 数据源解析 ===================== */
 
-        /**
-         * 从工作表提取表头与数据行。
-         * 使用 row.values 一次性取整行，避免逐单元格 getCell 的重复调用。
-         */
         function extractFromWorkbook(ws) {
           if (!ws) throw new Error("文件中没有可用的工作表");
           const colCount = ws.columnCount;
           const rowCount = ws.rowCount;
 
           const headers = new Array(colCount);
-          const headerRow = ws.getRow(1).values; // 1-based 稀疏数组
+          const headerRow = ws.getRow(1).values;
           for (let c = 1; c <= colCount; c++) {
             const v = headerRow[c];
             headers[c - 1] =
@@ -801,7 +797,7 @@
          *   key = "YYYY-MM-DD"（发货日期）
          *   value = { head, totalRow, queries, dateStr, dateKey }
          *   queries 中每项 = { dateStr, queryDate, diffDays, unissuedRow, rateRow }
-         * 另附 COMPARISON_HEADER = { head }（首块表头，供日对比表使用）
+         * 另附 COMPARISON_HEADER = { head }（首块表头，供日对比块使用）
          */
         function parseSheet4(ws) {
           const colCount = ws.columnCount;
@@ -822,21 +818,19 @@
 
           while (i < rows.length) {
             const row = rows[i];
-            // 只认第一列严格等于"发货日期"的行作为块起点
             if (String(row[0] ?? "").trim() !== "发货日期") {
               i++;
               continue;
             }
 
             const head = row.slice();
-            let totalRow = null; // 总单量行（表1：数据行；表2：D列=总单量）
+            let totalRow = null;
             let firstUnissuedRow = null;
             const queries = [];
 
             let j = i + 1;
             while (j < rows.length) {
               const r2 = rows[j];
-              // 遇到下一个块的表头则终止
               if (String(r2[0] ?? "").trim() === "发货日期") break;
 
               const dVal = String(r2[3] ?? "").trim();
@@ -862,13 +856,12 @@
                   rateRow,
                 });
 
-                if (rateRow) j++; // 跳过已消费的发货率行
+                if (rateRow) j++;
               }
 
               j++;
             }
 
-            // 确定该块的发货日期：优先总单量行 A 列，其次第一条未发出行 A 列
             let dateStr = "";
             if (
               totalRow &&
@@ -888,7 +881,7 @@
               blocks[k] = {
                 head,
                 totalRow: totalRow || [],
-                data: totalRow || [], // 兼容旧字段
+                data: totalRow || [],
                 queries,
                 dateStr,
                 dateKey: k,
@@ -898,7 +891,7 @@
             i = j;
           }
 
-          // 供日对比表使用的表头
+          // 供日对比块使用的表头（首块表头，原规则）
           const firstBlock = Object.values(blocks).find((b) => b && b.head);
           if (firstBlock) {
             blocks["COMPARISON_HEADER"] = { head: firstBlock.head };
@@ -908,123 +901,37 @@
         }
 
         /**
-         * 动态构建日对比表（逻辑保持不变）。
+         * 构建合并后的“发货时效”表。
+         *
+         * blocks 数组元素（按 displayDate 升序，日对比块固定最后）：
+         *   {
+         *     kind: 'single' | 'merge' | 'comparison',
+         *     displayDate: 'YYYY-MM-DD',
+         *     head: string[] | null,          // 表头；null 时用通用表头兜底
+         *     primaryBlock: object | null,    // Sheet4 源块（single/merge 用）
+         *     counts: Map<string, number>,    // 未发出数（按物流商）
+         *     totalCounts?: Map<string, number>, // 仅 comparison 块：Sheet1 全量总单量
+         *     isComparison: boolean
+         *   }
+         *
+         * 每个块结构：
+         *   表头行 → 总单量行 → 历史查询行（single/merge 有）→ 今天未发出行 → 今天发货率行 → 空行
+         *
+         * 发货率规则：
+         *   - 未发出=0 且历史未出现过“全发出” → “全发出”黄底居中；
+         *   - 未发出=0 且历史已出现过“全发出” → 留空；
+         *   - 未发出>0 → 未发出/总单量，0.000 居中。
+         *   - comparison 块不做历史判断，未发出=0 一律写“全发出”。
          */
-        function buildDynamicComparisonSheet(
-          wb,
-          sheetName,
-          block,
-          totalCounts,
-          unissuedCounts,
-          dateA,
-        ) {
+        function buildMergedWaitSheet(wb, sheetName, blocks) {
           const ws = wb.addWorksheet(sheetName);
 
-          if (!block) {
-            block = {
-              head: [
-                "发货日期",
-                "查询日期",
-                "相差天数",
-                "",
-                ...DEFAULT_LOGISTICS,
-              ],
-            };
-          }
-
-          block.head.forEach((v, i) => {
-            const cell = ws.getCell(1, i + 1);
-            cell.value = v;
-            styleHeaderCell(cell);
-            ws.getColumn(i + 1).width = 18;
-          });
-
-          const dateB = formatDate(new Date(), "YYYY/MM/DD");
-          const dA = parseDateOnly(dateA);
-          const dB = parseDateOnly(dateB);
-          const diffDays = Math.round(
-            (dB.getTime() - dA.getTime()) / (24 * 3600 * 1000),
-          );
-
-          ws.getCell(2, 4).value = "总单量";
-
-          ws.getCell(3, 1).value = toExcelSerial(dateA);
-          ws.getCell(3, 2).value = toExcelSerial(dateB);
-          ws.getCell(3, 3).value = diffDays;
-          ws.getCell(3, 4).value = "未发出";
-          ws.getColumn(1).numFmt = "yyyy/mm/dd";
-          ws.getColumn(2).numFmt = "yyyy/mm/dd";
-
-          ws.getCell(4, 4).value = "发货率";
-
-          for (let i = 4; i < block.head.length; i++) {
-            const name = String(block.head[i] ?? "").trim();
-            if (
-              !name ||
-              name === "总单量" ||
-              name === "未发出" ||
-              name === "发货率"
-            )
-              continue;
-
-            const vA = unissuedCounts.get(name) || 0;
-            const v1 = totalCounts.get(name) || 0;
-
-            if (v1 > 0) ws.getCell(2, i + 1).value = v1;
-            if (vA > 0) ws.getCell(3, i + 1).value = vA;
-
-            if (v1 > 0) {
-              const cell = ws.getCell(4, i + 1);
-              if (vA === 0) {
-                cell.value = "全发出";
-                cell.fill = {
-                  type: "pattern",
-                  pattern: "solid",
-                  fgColor: { argb: YELLOW_ARGB },
-                  bgColor: { argb: YELLOW_ARGB },
-                };
-                cell.alignment = { horizontal: "center", vertical: "middle" };
-              } else {
-                cell.value = Math.round((vA / v1) * 1000) / 1000;
-                cell.numFmt = "0.000";
-                cell.alignment = { horizontal: "center", vertical: "middle" };
-              }
-            }
-          }
-        }
-
-        /**
-         * 构建“等待揽收_按发货日期”汇总表。
-         *
-         * 结构：保留源表4每个发货日期块的格式（表头、总单量行、源表已有的查询日期行），
-         * 然后在每个块末尾追加两行：
-         *   - 新增“未发出”行（今天查询）
-         *   - 新增“发货率”行（未发出 / 总单量）
-         *
-         * 发货率规则（考虑历史“全发出”）：
-         *   - 未发出为 0 且该物流商在同一发货日期块的历史查询日期行中从未出现过“全发出”
-         *     → 写“全发出”并黄底居中；
-         *   - 未发出为 0 但历史已出现过“全发出” → 留空（不重复标注）；
-         *   - 未发出 > 0 → 写 未发出/总单量，保留 3 位小数居中。
-         *
-         * 合并组（isMerge=true）的处理：
-         *   - 展示日期、表头、总单量均取合并组第一天（最早日期）对应的 Sheet4 源块；
-         *   - 总单量不做跨块合计，直接使用第一天源块的 totalRow；
-         *   - 未发出数 = 合并组内实际有数据的日期的 counts 合计；
-         *   - 全发出历史取所有源块历史查询行的并集；
-         *   - 追加的未发出行/发货率行均基于上述数据。
-         */
-        function buildMergedWaitSheet(wb, sheetName, waitGroups, sheet4Blocks) {
-          const ws = wb.addWorksheet(sheetName);
-
-          // 找所有 source block 中最大长度的表头作为兜底（保证列数一致）
+          // 通用表头兜底：取所有源块中列数最多的表头
           let universalHead = null;
-          for (const key of Object.keys(sheet4Blocks)) {
-            if (key === "COMPARISON_HEADER") continue;
-            const b = sheet4Blocks[key];
-            if (b && Array.isArray(b.head) && b.head.length > 0) {
-              if (!universalHead || b.head.length > universalHead.length) {
-                universalHead = b.head.slice();
+          for (const blk of blocks) {
+            if (blk.head && Array.isArray(blk.head) && blk.head.length > 0) {
+              if (!universalHead || blk.head.length > universalHead.length) {
+                universalHead = blk.head.slice();
               }
             }
           }
@@ -1042,7 +949,6 @@
           const todaySerial = toExcelSerial(todayStr);
           const todayDate = parseDateOnly(todayStr);
 
-          // 统一列宽（按最大表头长度）
           for (let i = 0; i < universalHead.length; i++) {
             ws.getColumn(i + 1).width = 18;
           }
@@ -1051,10 +957,6 @@
 
           let rowIndex = 1;
 
-          /**
-           * 写入一行；isHeader=true 时应用黄色加粗样式。
-           * 直接遍历 values 数组，比每列单独 getCell 后再写更省。
-           */
           const writeRow = (values, isHeader) => {
             for (let i = 0; i < values.length; i++) {
               const cell = ws.getCell(rowIndex, i + 1);
@@ -1067,106 +969,98 @@
             rowIndex++;
           };
 
-          for (const group of waitGroups) {
-            // 按配置日期（dateKeys，已排序，含无数据日期）顺序找 Sheet4 源块
-            // 合并组通常只有第一天（最早日期）在 Sheet4 有块
-            const sourceBlocks = group.dateKeys
-              .map((k) => sheet4Blocks[k])
-              .filter((b) => b && Array.isArray(b.head) && b.head.length > 0);
-
-            // 表头：优先用第一个源块；找不到则用通用表头兜底
-            const head = sourceBlocks[0]
-              ? sourceBlocks[0].head.slice()
-              : universalHead.slice();
+          for (const blk of blocks) {
+            // === 表头 ===
+            const head =
+              blk.head && Array.isArray(blk.head) && blk.head.length > 0
+                ? blk.head.slice()
+                : universalHead.slice();
             const headLen = head.length;
 
-            // 预计算列名，避免循环内反复 trim / String
+            // 预计算列名
             const colNames = new Array(headLen);
             for (let i = 0; i < headLen; i++) {
               colNames[i] = String(head[i] ?? "").trim();
             }
 
-            // === 收集“全发出”历史 ===
-            // 同一发货日期块内，源表已有的查询日期行中，某物流商只要出现过“全发出”，
-            // 则今天未发出=0 时不再写“全发出”。
-            const fullShippedHistory = new Set();
-            for (const block of sourceBlocks) {
-              for (const q of block.queries || []) {
-                if (!q.rateRow) continue;
-                const rateRow = q.rateRow;
-                const rLen = Math.min(rateRow.length, headLen);
-                for (let i = 4; i < rLen; i++) {
-                  const name = colNames[i];
-                  if (!name) continue;
-                  if (String(rateRow[i] ?? "").trim() === "全发出") {
-                    fullShippedHistory.add(name);
-                  }
-                }
-              }
-            }
-
-            // === 总单量行：只用第一个源块（即合并组第一天），不做跨块合计 ===
-            const primaryBlock = sourceBlocks[0] || null;
+            // === 总单量行 ===
             const totalRow = new Array(headLen).fill("");
             totalRow[3] = "总单量";
-            if (primaryBlock && primaryBlock.totalRow) {
-              const srcTotal = primaryBlock.totalRow;
+
+            if (blk.isComparison) {
+              // 日对比块：Sheet1 全量总单量
+              const totalCounts = blk.totalCounts || new Map();
+              for (let i = 4; i < headLen; i++) {
+                const name = colNames[i];
+                if (
+                  !name ||
+                  name === "总单量" ||
+                  name === "未发出" ||
+                  name === "发货率"
+                )
+                  continue;
+                const v = totalCounts.get(name) || 0;
+                if (v > 0) totalRow[i] = v;
+              }
+            } else if (blk.primaryBlock && blk.primaryBlock.totalRow) {
+              // single/merge 块：用 primaryBlock 的 totalRow（合并组用第一天块）
+              const srcTotal = blk.primaryBlock.totalRow;
               for (let i = 4; i < headLen; i++) {
                 const v = Number(srcTotal[i]);
                 if (Number.isFinite(v)) totalRow[i] = v;
               }
             }
 
-            // === 写表头 ===
-            writeRow(head, true);
+            // === 历史查询行（single/merge 有，comparison 无） ===
+            const historyRows = [];
+            const fullShippedHistory = new Set();
+            if (!blk.isComparison && blk.primaryBlock) {
+              for (const q of blk.primaryBlock.queries || []) {
+                if (q.unissuedRow) {
+                  const row = q.unissuedRow.slice(0, headLen);
+                  while (row.length < headLen) row.push("");
+                  historyRows.push(row);
+                }
+                if (q.rateRow) {
+                  const row = q.rateRow.slice(0, headLen);
+                  while (row.length < headLen) row.push("");
+                  historyRows.push(row);
 
-            if (group.isMerge) {
-              // 合并组：写第一天源块的总单量行 + 后面追加两行
-              writeRow(totalRow, false);
-            } else {
-              // 单日期组：复制源块的历史结构
-              const block = primaryBlock;
-              if (block) {
-                // 1) 源总单量行原样复制
-                if (block.totalRow && block.totalRow.length > 0) {
-                  const srcTotal = block.totalRow.slice(0, headLen);
-                  while (srcTotal.length < headLen) srcTotal.push("");
-                  writeRow(srcTotal, false);
-                } else {
-                  writeRow(totalRow, false);
-                }
-                // 2) 源查询日期行原样复制
-                for (const q of block.queries || []) {
-                  if (q.unissuedRow) {
-                    const row = q.unissuedRow.slice(0, headLen);
-                    while (row.length < headLen) row.push("");
-                    writeRow(row, false);
-                  }
-                  if (q.rateRow) {
-                    const row = q.rateRow.slice(0, headLen);
-                    while (row.length < headLen) row.push("");
-                    writeRow(row, false);
+                  // 扫描历史“全发出”
+                  const rLen = Math.min(q.rateRow.length, headLen);
+                  for (let i = 4; i < rLen; i++) {
+                    const name = colNames[i];
+                    if (!name) continue;
+                    if (String(q.rateRow[i] ?? "").trim() === "全发出") {
+                      fullShippedHistory.add(name);
+                    }
                   }
                 }
-              } else {
-                // 无源块时兜底：仅写空的总单量行
-                writeRow(totalRow, false);
               }
             }
 
-            // === 追加：今天的未发出行 ===
-            const counts = group.counts || new Map();
-            const firstDateKey = group.dateKeys[0]; // 配置日期中最早的一天（归到这一天）
-            const dA = parseDateOnly(firstDateKey);
+            // === 写表头 ===
+            writeRow(head, true);
+            // === 写总单量行 ===
+            writeRow(totalRow, false);
+            // === 写历史查询行 ===
+            for (const row of historyRows) {
+              writeRow(row, false);
+            }
+
+            // === 今天未发出行 ===
+            const counts = blk.counts || new Map();
+            const displayDate = blk.displayDate;
+            const dA = parseDateOnly(displayDate);
             const diffDays =
               dA && todayDate
                 ? Math.round((todayDate.getTime() - dA.getTime()) / 86400000)
                 : "";
 
             const unissuedRow = new Array(headLen).fill("");
-            const unissuedSerial = toExcelSerial(firstDateKey);
+            const unissuedSerial = toExcelSerial(displayDate);
             unissuedRow[0] =
-              unissuedSerial !== null ? unissuedSerial : firstDateKey;
+              unissuedSerial !== null ? unissuedSerial : displayDate;
             unissuedRow[1] = todaySerial !== null ? todaySerial : todayStr;
             unissuedRow[2] = diffDays;
             unissuedRow[3] = "未发出";
@@ -1187,7 +1081,7 @@
             const unissuedStartRow = rowIndex;
             writeRow(unissuedRow, false);
 
-            // === 追加：今天的发货率行 ===
+            // === 今天发货率行 ===
             const rateRow = new Array(headLen).fill("");
             rateRow[3] = "发货率";
 
@@ -1206,11 +1100,9 @@
 
               if (total > 0) {
                 if (unissued === 0) {
-                  // 只有历史中从未出现过“全发出”时，才写“全发出”并黄底
                   if (!fullShippedHistory.has(name)) {
                     rateRow[i] = "全发出";
                   }
-                  // 否则留空（不重复标注）
                 } else {
                   rateRow[i] = Math.round((unissued / total) * 1000) / 1000;
                 }
@@ -1220,7 +1112,7 @@
             const rateStartRow = rowIndex;
             writeRow(rateRow, false);
 
-            // 发货率行格式：全发出黄底居中；数字 0.000 居中
+            // 发货率行格式
             for (let i = 4; i < headLen; i++) {
               const cell = ws.getCell(rateStartRow, i + 1);
               if (cell.value === "全发出") {
@@ -1237,7 +1129,6 @@
               }
             }
 
-            // 未发出行的日期列格式
             ws.getCell(unissuedStartRow, 1).numFmt = "yyyy/mm/dd";
             ws.getCell(unissuedStartRow, 2).numFmt = "yyyy/mm/dd";
 
@@ -1707,7 +1598,7 @@
             id: "logistics-final",
             name: "第二步：物流查询收尾",
             description:
-              "处理 Sheet1：三方仓今日数据表/2：三方仓需物流状态判断数据表/3：自建仓需物流状态判断数据表/4：日期对比模板表。输出结果：存在异常的订单表、等待揽收数据表、今日各物流商等待揽收表、每日发货时效表",
+              "处理 Sheet1：三方仓今日数据表/2：三方仓需物流状态判断数据表/3：自建仓需物流状态判断数据表/4：日期对比模板表。输出结果：存在异常的订单表、发货时效表（含日对比）、各物流商等待揽收分表",
             outputName: () => `物流查询收尾_打包_${nowStamp()}.zip`,
             customProcess: async (loaded) => {
               const { srcWb } = loaded[0];
@@ -1751,26 +1642,6 @@
               if (s4) {
                 sheet4Blocks = parseSheet4(s4);
               }
-
-              // 物流商列表：优先从 Sheet4 第一行读取，否则用默认列表
-              let logisticsList = [];
-              if (s4) {
-                const row = s4.getRow(1);
-                for (let c = 5; c <= s4.columnCount; c++) {
-                  const v = row.getCell(c).value;
-                  if (
-                    v !== null &&
-                    v !== undefined &&
-                    String(v).trim() !== "" &&
-                    v !== "总单量" &&
-                    v !== "未发出" &&
-                    v !== "发货率"
-                  ) {
-                    logisticsList.push(String(v).trim());
-                  }
-                }
-              }
-              if (logisticsList.length === 0) logisticsList = DEFAULT_LOGISTICS;
 
               const outWb = new ExcelJS.Workbook();
               const usedNames = new Set();
@@ -1867,7 +1738,7 @@
                 return !excludeDateKeys.includes(dk);
               });
 
-              /* 4. 需求1：超7天及7天内按物流商分组（基于排除日期后的新表A） */
+              /* 4. 超7天及7天内按物流商分组 */
               const today = new Date();
               today.setUTCHours(0, 0, 0, 0);
               const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -1942,7 +1813,7 @@
                 }
               }
 
-              /* 5. 提取表1、表2日期键 */
+              /* 5. 提取 Sheet1 日期键、tableA 按日期分组 */
               const sheet1ByDate = new Map();
               data1.rows.forEach((row) => {
                 const m = rowToMap(data1.headers, row);
@@ -1952,13 +1823,12 @@
                 sheet1ByDate.get(k).push(m);
               });
 
-              // 始终取最早日期：按 YYYY-MM-DD 字符串排序即日期升序
+              // 始终取最早日期
               const sheet1DateKeys = [...sheet1ByDate.keys()]
                 .filter((k) => k !== "未知日期")
                 .sort();
               const primaryDateKeysSet = new Set(sheet1DateKeys);
 
-              // 使用全量的 tableA
               const tableAByDate = new Map();
               tableA.forEach((m) => {
                 const k = dateKey(m.get("创建时间"));
@@ -1967,7 +1837,124 @@
                 tableAByDate.get(k).push(m);
               });
 
-              /* 6. 生成日对比表 */
+              /* 6. 生成合并后的“发货时效”表 */
+              const remainingTableAByDate = new Map();
+              tableAByDate.forEach((rows, dateK) => {
+                if (!primaryDateKeysSet.has(dateK)) {
+                  remainingTableAByDate.set(dateK, rows);
+                }
+              });
+
+              // 合并组配置日期集合（用于校验和排除单日期块）
+              const mergeConfigDatesSet = new Set();
+              for (const group of customMergeGroups) {
+                for (const d of group) mergeConfigDatesSet.add(d);
+              }
+
+              // 校验：tableA 中有等待揽收数据、但 Sheet4 无块且未被合并组覆盖的日期 → 报错
+              for (const dateK of remainingTableAByDate.keys()) {
+                if (!sheet4Blocks[dateK] && !mergeConfigDatesSet.has(dateK)) {
+                  throw new Error(
+                    `日期 ${dateK} 有等待揽收数据，但 Sheet4 中没有对应块，也未配置合并组。请检查合并组配置。`,
+                  );
+                }
+              }
+
+              // 通用表头兜底：取 Sheet4 所有块中列数最多的表头
+              let universalHead = null;
+              for (const key of Object.keys(sheet4Blocks)) {
+                if (key === "COMPARISON_HEADER") continue;
+                const b = sheet4Blocks[key];
+                if (b && Array.isArray(b.head) && b.head.length > 0) {
+                  if (!universalHead || b.head.length > universalHead.length) {
+                    universalHead = b.head.slice();
+                  }
+                }
+              }
+              if (!universalHead) {
+                universalHead = [
+                  "发货日期",
+                  "查询日期",
+                  "相差天数",
+                  "",
+                  ...DEFAULT_LOGISTICS,
+                ];
+              }
+
+              const blocks = [];
+
+              // 6.1 合并组块
+              for (const group of customMergeGroups) {
+                const configDates = group.slice().sort();
+                const activeDates = configDates.filter((dateK) =>
+                  remainingTableAByDate.has(dateK),
+                );
+                const sheet4Dates = configDates.filter(
+                  (dateK) => sheet4Blocks[dateK],
+                );
+                if (activeDates.length === 0 && sheet4Dates.length === 0)
+                  continue;
+
+                const displayDate = configDates[0]; // 合并组第一天（最早日期）
+
+                // 第一天 Sheet4 块：优先 configDates[0]，否则取组内第一个有块的日期
+                const primaryBlock =
+                  sheet4Blocks[configDates[0]] ||
+                  sheet4Blocks[sheet4Dates[0]] ||
+                  null;
+                const head =
+                  primaryBlock && primaryBlock.head
+                    ? primaryBlock.head.slice()
+                    : universalHead.slice();
+
+                // counts：组内所有有等待揽收数据的日期合计
+                const counts = new Map();
+                for (const dateK of activeDates) {
+                  const rows = remainingTableAByDate.get(dateK);
+                  if (!rows) continue;
+                  rows.forEach((m) => {
+                    const k = String(m.get("物流商") || "").trim();
+                    counts.set(k, (counts.get(k) || 0) + 1);
+                  });
+                }
+
+                blocks.push({
+                  kind: "merge",
+                  displayDate,
+                  head,
+                  primaryBlock,
+                  counts,
+                  isComparison: false,
+                });
+              }
+
+              // 6.2 单日期块：Sheet4 中所有未被合并组覆盖、且不在 sheet1DateKeys 中的日期
+              const singleDates = Object.keys(sheet4Blocks)
+                .filter((k) => k !== "COMPARISON_HEADER")
+                .filter((k) => !primaryDateKeysSet.has(k))
+                .filter((k) => !mergeConfigDatesSet.has(k))
+                .sort();
+
+              for (const dateK of singleDates) {
+                const primaryBlock = sheet4Blocks[dateK];
+                const rows = remainingTableAByDate.get(dateK) || [];
+                const counts = new Map();
+                rows.forEach((m) => {
+                  const k = String(m.get("物流商") || "").trim();
+                  counts.set(k, (counts.get(k) || 0) + 1);
+                });
+
+                blocks.push({
+                  kind: "single",
+                  displayDate: dateK,
+                  head: primaryBlock.head.slice(),
+                  primaryBlock,
+                  counts,
+                  isComparison: false,
+                });
+              }
+
+              // 6.3 日对比块（固定最后）
               if (sheet1DateKeys.length > 0) {
                 const s1RowsAll = data1.rows.map((row) =>
                   rowToMap(data1.headers, row),
@@ -1989,108 +1976,36 @@
                   unissuedCounts.set(k, (unissuedCounts.get(k) || 0) + 1);
                 });
 
-                let comparisonDateStr = sheet1DateKeys[0];
-                if (sheet1DateKeys.length > 1)
-                  comparisonDateStr = `${sheet1DateKeys[0]}等${sheet1DateKeys.length}天`;
-
-                const wsName = sanitizeSheetName(
-                  `日对比_${comparisonDateStr}`,
-                  usedNames,
-                );
-                const compBlock = sheet4Blocks["COMPARISON_HEADER"];
-                buildDynamicComparisonSheet(
-                  outWb,
-                  wsName,
-                  compBlock,
+                const compHead = sheet4Blocks["COMPARISON_HEADER"];
+                blocks.push({
+                  kind: "comparison",
+                  displayDate: sheet1DateKeys[0],
+                  head:
+                    compHead && compHead.head
+                      ? compHead.head.slice()
+                      : universalHead.slice(),
+                  primaryBlock: null,
+                  counts: unissuedCounts,
                   totalCounts,
-                  unissuedCounts,
-                  sheet1DateKeys[0],
-                );
-                sheetCount++;
+                  isComparison: true,
+                });
               }
 
-              /* 7. 生成等待揽收汇总表：保留源表4块结构，每个日期块下追加两行 */
-              const remainingTableAByDate = new Map();
-              tableAByDate.forEach((rows, dateK) => {
-                if (!primaryDateKeysSet.has(dateK)) {
-                  remainingTableAByDate.set(dateK, rows);
-                }
+              // 排序：按展示日期升序，日对比块固定最后
+              blocks.sort((a, b) => {
+                if (a.isComparison !== b.isComparison)
+                  return a.isComparison ? 1 : -1;
+                return String(a.displayDate).localeCompare(
+                  String(b.displayDate),
+                );
               });
 
-              const waitGroups = [];
-              const processedDates = new Set();
-
-              // 自定义合并组：
-              //   configDates  = 完整配置日期（含无数据日期，已排序，[0] 为最早日期）
-              //   activeDates  = 实际有等待揽收数据的日期（用于 counts 统计）
-              //   展示日期、表头、总单量均归到 configDates[0]（合并组第一天）
-              for (const group of customMergeGroups) {
-                const configDates = group.slice().sort();
-                const activeDates = configDates.filter((dateK) =>
-                  remainingTableAByDate.has(dateK),
-                );
-                if (activeDates.length === 0) continue;
-
-                const groupRows = [];
-                activeDates.forEach((dateK) => {
-                  groupRows.push(...remainingTableAByDate.get(dateK));
-                  processedDates.add(dateK);
-                });
-
-                if (groupRows.length === 0) continue;
-
-                const counts = new Map();
-                groupRows.forEach((m) => {
-                  const k = String(m.get("物流商") || "").trim();
-                  counts.set(k, (counts.get(k) || 0) + 1);
-                });
-
-                waitGroups.push({
-                  dateKeys: configDates, // 完整配置日期：展示日期、表头、总单量来源
-                  activeDates, // 实际有数据的日期：counts 来源
-                  rows: groupRows,
-                  counts,
-                  isMerge: configDates.length > 1, // 只要配置了多天就算合并组
-                });
-              }
-
-              // 未合并的日期，每个日期一个块
-              const remainingDates = [...remainingTableAByDate.keys()]
-                .filter((k) => !processedDates.has(k))
-                .sort();
-
-              for (const dateK of remainingDates) {
-                const aRows = remainingTableAByDate.get(dateK);
-                if (!aRows || aRows.length === 0) continue;
-
-                const counts = new Map();
-                aRows.forEach((m) => {
-                  const k = String(m.get("物流商") || "").trim();
-                  counts.set(k, (counts.get(k) || 0) + 1);
-                });
-
-                waitGroups.push({
-                  dateKeys: [dateK],
-                  activeDates: [dateK],
-                  rows: aRows,
-                  counts,
-                  isMerge: false,
-                });
-              }
-
-              waitGroups.sort((a, b) =>
-                String(a.dateKeys[0]).localeCompare(String(b.dateKeys[0])),
-              );
-
-              if (waitGroups.length > 0) {
-                const wsName = sanitizeSheetName(
-                  "等待揽收_按发货日期",
-                  usedNames,
-                );
-                buildMergedWaitSheet(outWb, wsName, waitGroups, sheet4Blocks);
+              if (blocks.length > 0) {
+                const wsName = sanitizeSheetName("发货时效", usedNames);
+                buildMergedWaitSheet(outWb, wsName, blocks);
                 sheetCount++;
                 log.push(
-                  `等待揽收汇总表已生成：${waitGroups.length} 个发货日期块`,
+                  `发货时效表已生成：${blocks.length} 个块（含日对比块）`,
                 );
               }
 

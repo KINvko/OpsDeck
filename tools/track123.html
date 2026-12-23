@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Track123 导入 + 查询工具</title>
+    <title>Track123 导入 / 查询工具（预览核验版）</title>
     <style>
       :root {
         --bg: #f5f7fa;
@@ -28,7 +28,7 @@
         color: var(--text);
       }
       .container {
-        max-width: 1300px;
+        max-width: 1500px;
         margin: 0 auto;
       }
       h1 {
@@ -82,17 +82,17 @@
         padding: 8px 14px;
         border: none;
         border-radius: 6px;
-        font-size: 0.9rem;
+        font-size: 0.88rem;
         font-weight: 600;
         cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
       }
       .btn-primary {
         background: var(--primary);
         color: #fff;
-      }
-      .btn-primary:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
       }
       .btn-ghost {
         background: #e2e8f0;
@@ -101,6 +101,14 @@
       .btn-ok {
         background: #dcfce7;
         color: #166534;
+      }
+      .btn-warn {
+        background: #fef3c7;
+        color: #92400e;
+      }
+      .btn-danger-ghost {
+        background: #fee2e2;
+        color: #991b1b;
       }
       .hint {
         font-size: 0.82rem;
@@ -115,23 +123,45 @@
         border-radius: 6px;
         font-size: 0.85rem;
         margin-bottom: 14px;
+        line-height: 1.7;
+      }
+      .stat-bar {
+        font-size: 0.86rem;
+        margin: 8px 0;
+      }
+      .stat-bar .ok {
+        color: var(--ok);
+        font-weight: 600;
+      }
+      .stat-bar .warn {
+        color: var(--warn);
+        font-weight: 600;
       }
       table {
         width: 100%;
         border-collapse: collapse;
-        font-size: 0.86rem;
+        font-size: 0.84rem;
       }
       th,
       td {
         text-align: left;
-        padding: 8px 10px;
+        padding: 7px 8px;
         border-bottom: 1px solid var(--border);
-        vertical-align: top;
+        vertical-align: middle;
       }
       th {
         background: #f8fafc;
         font-weight: 600;
         white-space: nowrap;
+        position: sticky;
+        top: 0;
+        z-index: 1;
+      }
+      .table-wrap {
+        overflow: auto;
+        max-height: 560px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
       }
       .status-ok {
         color: var(--ok);
@@ -150,8 +180,23 @@
       }
       .mono {
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        font-size: 0.82rem;
+        font-size: 0.8rem;
         word-break: break-all;
+      }
+      .courier-input {
+        min-width: 110px;
+        padding: 4px 6px;
+        font-size: 0.82rem;
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        width: 100%;
+      }
+      .courier-input.empty {
+        border-color: #f59e0b;
+        background: #fffbeb;
+      }
+      tr.row-pending td {
+        background: #fffbeb;
       }
       pre {
         background: #0f172a;
@@ -192,6 +237,13 @@
         grid-template-columns: 1fr 1fr;
         gap: 10px;
       }
+      .del-btn {
+        padding: 3px 8px;
+        font-size: 0.78rem;
+        background: #fee2e2;
+        color: #991b1b;
+        border-radius: 4px;
+      }
       @media (max-width: 760px) {
         .grid-2 {
           grid-template-columns: 1fr;
@@ -201,18 +253,30 @@
   </head>
   <body>
     <div class="container">
-      <h1>Track123 导入 + 查询工具</h1>
+      <h1>Track123 导入 / 查询工具</h1>
       <div class="sub">
-        第一列物流商代码 + 第二列运单号 · 同阶段判断备注 · 支持导出 CSV
+        先生成预览并核验快递简码 → 确认后再执行导入/查询 → 支持导出
       </div>
 
       <div class="warn">
-        <strong>输入格式：</strong>每行两列 <code>快递简码,快递单号</code>，例如
-        <code>fedex,552914472930</code>。<br />
-        支持从 Excel 直接复制两列粘贴（Tab 分隔）；表头“快递简码(必填) /
-        快递单号(必填)”会自动跳过。
+        <strong>输入格式：</strong>
+        每行 <code>快递简码,快递单号</code>（如
+        <code>fedex,552914472930</code>）；也可只粘贴一列
+        <code>快递单号</code>，系统会尝试自动识别。<br />
+        <strong>自动识别规则：</strong>
+        渠道 <code>DHL国际物流-EXPRESS WORLDWIDE(WPX)</code> →
+        <code>dhl</code>； 前缀
+        <code>GFU</code
+        >→gofo-express、<code>SPX</code>→speedx、<code>SWX</code>→swiftx、<code>YWE</code>→yanwen；
+        长度 22位→usps、18位→ups、12位→fedex。<br />
+        <strong>无法仅凭单号判断的物流商：</strong>DHL（需提供渠道或手动填
+        <code>dhl</code
+        >），以及其他未命中上述规则的物流商，会标记为“待确认”，请在预览表中人工确认或修改后再执行。<br />
+        <strong>Excel 提示：</strong>长数字单号请确保为文本格式；导出 CSV 用
+        Excel 打开时若出现科学计数法，请将该列设为文本格式。
       </div>
 
+      <!-- API 设置 -->
       <div class="card">
         <div class="field">
           <label for="apiKey">Track123 API Token（Track123-Api-Secret）</label>
@@ -279,12 +343,13 @@
         </details>
       </div>
 
+      <!-- 输入与解析 -->
       <div class="card">
         <div class="field">
-          <label for="trackNos">快递简码 + 快递单号</label>
+          <label for="trackNos">快递简码 + 快递单号（或仅单号）</label>
           <textarea
             id="trackNos"
-            placeholder="每行格式：快递简码,快递单号&#10;例如：&#10;fedex,552914472930&#10;ups,1ZR06D120309055832&#10;（支持从 Excel 复制两列直接粘贴，Tab 分隔）"
+            placeholder="每行：快递简码,快递单号&#10;fedex,552914472930&#10;ups,1ZR06D120309055832&#10;或只粘贴单号，每行一个"
           ></textarea>
         </div>
 
@@ -299,54 +364,104 @@
             读取文件追加
           </button>
           <button class="btn-ghost" id="clearBtn" type="button">清空</button>
+          <button class="btn-primary" id="parseBtn" type="button">
+            ① 解析生成预览
+          </button>
         </div>
 
-        <div class="row">
-          <button class="btn-primary" id="runBtn" type="button">
-            开始：导入并查询
-          </button>
-          <button class="btn-ok" id="exportBtn" type="button" disabled>
-            导出结果 CSV
-          </button>
+        <div class="hint">
+          说明：解析只在本地生成预览表格，不会调用 Track123
+          接口。生成后可先修改/删除行，再点下方确认执行。
         </div>
-        <div id="progressText" class="hint" style="margin-top: 10px"></div>
       </div>
 
+      <!-- 预览/结果 -->
       <div class="card">
         <div
           class="row"
-          style="justify-content: space-between; margin-bottom: 10px"
+          style="justify-content: space-between; margin-bottom: 8px"
         >
-          <strong>查询结果</strong>
+          <strong>预览与查询结果</strong>
           <div class="row">
+            <button class="btn-ghost" id="exportPreviewBtn" type="button">
+              导出核验 CSV
+            </button>
+            <button class="btn-ghost" id="exportTemplateBtn" type="button">
+              导出导入模板 CSV
+            </button>
+            <button class="btn-ghost" id="exportResultBtn" type="button">
+              导出结果 CSV
+            </button>
             <button class="btn-ghost" id="toggleRawBtn" type="button">
               查看最近原始响应
             </button>
           </div>
         </div>
 
-        <div style="overflow-x: auto">
+        <div class="stat-bar" id="previewStats">
+          尚未解析。请先粘贴数据并点击“解析生成预览”。
+        </div>
+
+        <div class="row" style="margin-bottom: 10px">
+          <button class="btn-warn" id="removePendingBtn" type="button">
+            移除待确认行
+          </button>
+          <button class="btn-warn" id="importOnlyBtn" type="button">
+            ② 确认并仅导入
+          </button>
+          <button class="btn-primary" id="queryOnlyBtn" type="button">
+            ② 确认并仅查询
+          </button>
+          <button class="btn-ok" id="runBtn" type="button">
+            ② 确认并导入查询
+          </button>
+        </div>
+
+        <div id="progressText" class="hint" style="margin-bottom: 10px"></div>
+
+        <div class="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>物流单号</th>
+                <th>快递单号</th>
+                <th>快递简码/物流商</th>
+                <th>传入渠道</th>
+                <th>识别来源</th>
+                <th>导入状态</th>
                 <th>物流主状态</th>
                 <th>物流子状态</th>
                 <th>备注</th>
                 <th>最新轨迹时间</th>
-                <th>传入物流商</th>
                 <th>说明/错误</th>
+                <th>操作</th>
               </tr>
             </thead>
             <tbody id="resultBody">
               <tr>
-                <td colspan="7" class="status-wait">尚未执行</td>
+                <td colspan="11" class="status-wait">尚未解析</td>
               </tr>
             </tbody>
           </table>
         </div>
 
-        <pre id="rawResponse" class="hidden"></pre>
+        <datalist id="courierList">
+          <option value="fedex"></option>
+          <option value="ups"></option>
+          <option value="usps"></option>
+          <option value="dhl"></option>
+          <option value="gofo-express"></option>
+          <option value="speedx"></option>
+          <option value="swiftx"></option>
+          <option value="yanwen"></option>
+          <option value="sf-express"></option>
+          <option value="china-post"></option>
+          <option value="yunexpress"></option>
+          <option value="tnt"></option>
+          <option value="dpd"></option>
+          <option value="gls"></option>
+        </datalist>
+
+        <pre id="rawResponse" class="hidden" style="margin-top: 12px"></pre>
       </div>
     </div>
 
@@ -396,13 +511,11 @@
           EXPIRED_01: "运输过久",
         };
 
-        // 将主/子状态归一化为阶段
         function getPhase(code) {
           const s = String(code || "")
             .trim()
             .toUpperCase();
           if (!s) return "";
-
           if (s === "INIT" || s === "NO_RECORD") return "";
 
           if (s.startsWith("INFO_RECEIVED")) return "INFO_RECEIVED";
@@ -410,7 +523,6 @@
           if (s.startsWith("WAITING_DELIVERY")) return "WAITING_DELIVERY";
           if (s.startsWith("DELIVERED")) return "DELIVERED";
 
-          // 异常相关统一归为 EXCEPTION 阶段
           if (
             s.startsWith("ABNORMAL") ||
             s.startsWith("DELIVERY_FAILED") ||
@@ -418,7 +530,7 @@
           )
             return "EXCEPTION";
 
-          return s; // 未知代码按自身作为阶段
+          return s;
         }
 
         function translateMain(raw) {
@@ -437,9 +549,130 @@
           return SUB_STATUS_MAP[s] || s;
         }
 
-        // ================= 元素 =================
+        function comparePhase(mainPhase, subPhase) {
+          const a = String(mainPhase || "").trim();
+          const b = String(subPhase || "").trim();
+          if (!a || !b) return "N/A";
+          return a === b ? "TRUE" : "FALSE";
+        }
+
+        function renderCompare(flag) {
+          if (flag === "TRUE") return '<span class="status-ok">TRUE</span>';
+          if (flag === "FALSE") return '<span class="status-err">FALSE</span>';
+          return '<span class="status-wait">N/A</span>';
+        }
+
+        // ================= 快递简码识别（参考截图规则） =================
+        const KNOWN_CODES = [
+          "fedex",
+          "ups",
+          "usps",
+          "dhl",
+          "gofo-express",
+          "speedx",
+          "swiftx",
+          "yanwen",
+          "sf-express",
+          "china-post",
+          "yunexpress",
+          "tnt",
+          "dpd",
+          "gls",
+        ];
+
+        function getExpressCode(channel, tracking) {
+          const chRaw = String(channel ?? "").trim();
+          const ch = cleanCell(chRaw);
+          const tr = cleanCell(String(tracking ?? ""));
+          const trUpper = tr.toUpperCase();
+
+          // 1. 截图里的 DHL 特殊渠道
+          if (ch === "DHL国际物流-EXPRESS WORLDWIDE(WPX)") {
+            return {
+              code: "dhl",
+              source: "原传入渠道匹配",
+              note: "渠道匹配 DHL WPX",
+            };
+          }
+
+          // 2. 如果传入渠道本身已能明确判断物流商，优先沿用，避免被长度规则误判（例如 DHL 12位）
+          const chUpper = ch.toUpperCase();
+          if (ch) {
+            if (chUpper.includes("USPS"))
+              return { code: "usps", source: "原传入", note: "渠道包含 USPS" };
+            if (chUpper.includes("UPS"))
+              return { code: "ups", source: "原传入", note: "渠道包含 UPS" };
+            if (chUpper.includes("FEDEX"))
+              return {
+                code: "fedex",
+                source: "原传入",
+                note: "渠道包含 FedEx",
+              };
+            if (chUpper.includes("DHL"))
+              return { code: "dhl", source: "原传入", note: "渠道包含 DHL" };
+            if (ch.includes("燕文"))
+              return {
+                code: "yanwen",
+                source: "原传入",
+                note: "渠道包含 燕文",
+              };
+            if (ch.includes("顺丰"))
+              return {
+                code: "sf-express",
+                source: "原传入",
+                note: "渠道包含 顺丰",
+              };
+
+            const chLower = ch.toLowerCase();
+            // 如果渠道本身就是英文快递简码/代码
+            if (/^[a-z0-9._-]{2,30}$/i.test(ch)) {
+              if (KNOWN_CODES.includes(chLower)) {
+                return {
+                  code: chLower,
+                  source: "原传入",
+                  note: "直接使用传入快递简码",
+                };
+              }
+              return {
+                code: chLower,
+                source: "原传入",
+                note: "使用传入快递简码",
+              };
+            }
+          }
+
+          // 3. 截图中的单号前缀 / 长度规则
+          if (trUpper.startsWith("GFU"))
+            return {
+              code: "gofo-express",
+              source: "自动识别",
+              note: "前缀 GFU",
+            };
+          if (trUpper.startsWith("SPX"))
+            return { code: "speedx", source: "自动识别", note: "前缀 SPX" };
+          if (trUpper.startsWith("SWX"))
+            return { code: "swiftx", source: "自动识别", note: "前缀 SWX" };
+          if (trUpper.startsWith("YWE"))
+            return { code: "yanwen", source: "自动识别", note: "前缀 YWE" };
+          if (tr.length === 22)
+            return { code: "usps", source: "自动识别", note: "长度 22 位" };
+          if (tr.length === 18)
+            return { code: "ups", source: "自动识别", note: "长度 18 位" };
+          if (tr.length === 12)
+            return { code: "fedex", source: "自动识别", note: "长度 12 位" };
+
+          // 4. 无法自动判断
+          let note = "未命中自动识别规则，请手动填写";
+          if (/^\d+$/.test(tr)) {
+            note += "（DHL 等无法仅凭单号判断，需指定渠道或手填 dhl）";
+          }
+          return { code: "", source: "待确认", note };
+        }
+
+        // ================= DOM =================
         const els = {
           apiKey: document.getElementById("apiKey"),
+          toggleKey: document.getElementById("toggleKey"),
           importUrl: document.getElementById("importUrl"),
           queryUrl: document.getElementById("queryUrl"),
           waitSec: document.getElementById("waitSec"),
@@ -448,17 +681,339 @@
           fileInput: document.getElementById("fileInput"),
           importFileBtn: document.getElementById("importFileBtn"),
           clearBtn: document.getElementById("clearBtn"),
+          parseBtn: document.getElementById("parseBtn"),
+          previewStats: document.getElementById("previewStats"),
+          exportPreviewBtn: document.getElementById("exportPreviewBtn"),
+          exportTemplateBtn: document.getElementById("exportTemplateBtn"),
+          exportResultBtn: document.getElementById("exportResultBtn"),
+          removePendingBtn: document.getElementById("removePendingBtn"),
+          importOnlyBtn: document.getElementById("importOnlyBtn"),
+          queryOnlyBtn: document.getElementById("queryOnlyBtn"),
           runBtn: document.getElementById("runBtn"),
-          exportBtn: document.getElementById("exportBtn"),
           progressText: document.getElementById("progressText"),
           resultBody: document.getElementById("resultBody"),
           rawResponse: document.getElementById("rawResponse"),
           toggleRawBtn: document.getElementById("toggleRawBtn"),
-          toggleKey: document.getElementById("toggleKey"),
         };
 
-        let rowsData = [];
+        let rows = [];
+        let isBusy = false;
+        let nextRowId = 1;
 
+        // ================= 基础工具 =================
+        function escapeHtml(str) {
+          if (str == null) return "";
+          return String(str)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+        }
+
+        function cleanCell(s) {
+          let v = (s == null ? "" : String(s)).replace(/^\ufeff/, "").trim();
+          if (v.startsWith('="') && v.endsWith('"')) v = v.slice(2, -1);
+          v = v.replace(/^"(.*)"$/, "$1").trim();
+          v = v.replace(/^'(?=\d)/, ""); // 去掉 Excel 文本前缀单引号
+          return v;
+        }
+
+        function isHeaderLine(cols) {
+          const hasCourier = cols.some((c) =>
+            /(快递简码|物流商|courier|carrier)/i.test(c),
+          );
+          const hasTrack = cols.some((c) =>
+            /(快递单号|运单号|物流单号|tracking|trackno)/i.test(c),
+          );
+          return hasCourier || hasTrack;
+        }
+
+        function chunk(arr, size) {
+          const out = [];
+          for (let i = 0; i < arr.length; i += size)
+            out.push(arr.slice(i, i + size));
+          return out;
+        }
+
+        function sleep(ms) {
+          return new Promise((r) => setTimeout(r, ms));
+        }
+
+        function normalizeTime(v) {
+          if (v == null || v === "") return "";
+          if (typeof v === "number") {
+            const ms = v < 1e12 ? v * 1000 : v;
+            const d = new Date(ms);
+            if (!isNaN(d)) {
+              const y = d.getFullYear();
+              const m = String(d.getMonth() + 1).padStart(2, "0");
+              const day = String(d.getDate()).padStart(2, "0");
+              return `${y}/${m}/${day}`;
+            }
+          }
+          const s = String(v).trim();
+          const m = s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+          if (m)
+            return `${m[1]}/${m[2].padStart(2, "0")}/${m[3].padStart(2, "0")}`;
+          return s;
+        }
+
+        // ================= 解析输入生成预览 =================
+        function parseInputToRows(raw) {
+          const lines = raw.split(/\r?\n/);
+          const parsed = [];
+          const seen = new Set();
+
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed) continue;
+
+            // 保留渠道名称中的空格，只按 Tab / 逗号 / 分号拆列
+            const cols = trimmed
+              .split(/[\t,;]+/)
+              .map(cleanCell)
+              .filter(Boolean);
+            if (cols.length === 0) continue;
+            if (isHeaderLine(cols)) continue;
+
+            let channel = "";
+            let trackNo = "";
+
+            if (cols.length === 1) {
+              trackNo = cols[0];
+            } else {
+              channel = cols[0];
+              trackNo = cols[1];
+            }
+
+            if (!trackNo) continue;
+            if (seen.has(trackNo)) continue;
+            seen.add(trackNo);
+
+            const rec = getExpressCode(channel, trackNo);
+
+            parsed.push({
+              id: nextRowId++,
+              trackNo,
+              channel,
+              courierCode: rec.code,
+              autoCourierCode: rec.code,
+              source: rec.source,
+              autoSource: rec.source,
+              note: rec.note,
+              autoNote: rec.note,
+              importStatus: "—",
+              mainStatus: "",
+              subStatus: "",
+              remark: "N/A",
+              lastTime: "",
+            });
+          }
+          return parsed;
+        }
+
+        // ================= 表格渲染 =================
+        function renderTable() {
+          if (rows.length === 0) {
+            els.resultBody.innerHTML =
+              '<tr><td colspan="11" class="status-wait">尚无数据，请先解析生成预览</td></tr>';
+            updateSummary();
+            return;
+          }
+
+          els.resultBody.innerHTML = "";
+          const frag = document.createDocumentFragment();
+
+          for (const row of rows) {
+            const tr = document.createElement("tr");
+            tr.dataset.id = String(row.id);
+
+            tr.innerHTML = `
+        <td class="mono">${escapeHtml(row.trackNo)}</td>
+        <td>
+          <input type="text" class="courier-input" list="courierList"
+                 data-role="courier" value="${escapeHtml(row.courierCode || "")}"
+                 placeholder="待确认">
+        </td>
+        <td class="mono">${escapeHtml(row.channel || "—")}</td>
+        <td data-col="source"></td>
+        <td data-col="importStatus"></td>
+        <td data-col="main"></td>
+        <td data-col="sub"></td>
+        <td data-col="remark"></td>
+        <td data-col="time"></td>
+        <td data-col="note"></td>
+        <td><button type="button" class="del-btn" data-role="delete">删除</button></td>
+      `;
+
+            frag.appendChild(tr);
+          }
+
+          els.resultBody.appendChild(frag);
+          rows.forEach(updateRowUI);
+          updateSummary();
+        }
+
+        function getRowEl(id) {
+          return els.resultBody.querySelector(
+            `tr[data-id="${CSS.escape(String(id))}"]`,
+          );
+        }
+
+        function updateRowUI(row) {
+          const tr = getRowEl(row.id);
+          if (!tr) return;
+
+          tr.classList.toggle("row-pending", !row.courierCode);
+
+          const input = tr.querySelector('input[data-role="courier"]');
+          if (input) {
+            if (document.activeElement !== input) {
+              input.value = row.courierCode || "";
+            }
+            input.classList.toggle("empty", !row.courierCode);
+            input.disabled = isBusy;
+          }
+
+          const sourceCell = tr.querySelector('[data-col="source"]');
+          if (sourceCell) {
+            sourceCell.textContent = row.source || "—";
+            let cls = "status-wait";
+            if (row.source === "自动识别") cls = "status-ok";
+            if (row.source === "手动修改") cls = "status-warn";
+            if (row.source === "待确认") cls = "status-warn";
+            if (row.source === "原传入" || row.source === "原传入渠道匹配")
+              cls = "";
+            sourceCell.className = cls;
+          }
+
+          const impCell = tr.querySelector('[data-col="importStatus"]');
+          if (impCell) {
+            const val = row.importStatus || "—";
+            let cls = "status-wait";
+            if (val.includes("已接受") || val.includes("已提交"))
+              cls = "status-ok";
+            if (val.includes("拒绝") || val.includes("失败"))
+              cls = "status-err";
+            impCell.className = cls;
+            impCell.textContent = val;
+          }
+
+          const mainCell = tr.querySelector('[data-col="main"]');
+          if (mainCell) {
+            mainCell.textContent = row.mainStatus || "—";
+            mainCell.className = row.mainStatus ? "" : "status-wait";
+          }
+
+          const subCell = tr.querySelector('[data-col="sub"]');
+          if (subCell) {
+            subCell.textContent = row.subStatus || "—";
+            subCell.className = row.subStatus ? "" : "status-wait";
+          }
+
+          const remarkCell = tr.querySelector('[data-col="remark"]');
+          if (remarkCell) {
+            remarkCell.innerHTML = renderCompare(row.remark || "N/A");
+          }
+
+          const timeCell = tr.querySelector('[data-col="time"]');
+          if (timeCell) {
+            timeCell.textContent = row.lastTime || "—";
+            timeCell.className = row.lastTime ? "" : "status-wait";
+          }
+
+          const noteCell = tr.querySelector('[data-col="note"]');
+          if (noteCell) {
+            const val = row.note || "—";
+            let cls = "";
+            if (
+              val.includes("失败") ||
+              val.includes("拒绝") ||
+              val.includes("错误")
+            )
+              cls = "status-err";
+            else if (
+              val.includes("暂无") ||
+              val.includes("待确认") ||
+              val.includes("未命中") ||
+              val.includes("无法")
+            )
+              cls = "status-warn";
+            else if (
+              val.includes("成功") ||
+              val.includes("接受") ||
+              val.includes("提交") ||
+              val.includes("前缀") ||
+              val.includes("长度") ||
+              val.includes("匹配")
+            )
+              cls = "status-ok";
+            noteCell.className = cls;
+            noteCell.textContent = val;
+          }
+
+          const delBtn = tr.querySelector('button[data-role="delete"]');
+          if (delBtn) delBtn.disabled = isBusy;
+        }
+
+        function updateSummary() {
+          if (rows.length === 0) {
+            els.previewStats.textContent =
+              "尚未解析。请先粘贴数据并点击“解析生成预览”。";
+            return;
+          }
+          const pending = rows.filter((r) => !r.courierCode).length;
+          const ok = rows.length - pending;
+          els.previewStats.innerHTML =
+            `共 <strong>${rows.length}</strong> 行；` +
+            `可执行 <span class="ok">${ok}</span> 行；` +
+            `待确认 <span class="${pending ? "warn" : "ok"}">${pending}</span> 行。` +
+            (pending
+              ? " 请先在表格中补全或修改“快递简码/物流商”，或点击“移除待确认行”。"
+              : " 可点击下方按钮执行。");
+        }
+
+        // 表格内编辑事件
+        els.resultBody.addEventListener("input", (e) => {
+          const input = e.target.closest('input[data-role="courier"]');
+          if (!input) return;
+          const tr = input.closest("tr");
+          const id = Number(tr.dataset.id);
+          const row = rows.find((r) => r.id === id);
+          if (!row) return;
+
+          const val = cleanCell(input.value).toLowerCase();
+          row.courierCode = val;
+
+          if (!val) {
+            row.source = "待确认";
+            row.note = row.autoNote || "物流商为空，请填写";
+          } else if (
+            val === row.autoCourierCode &&
+            row.autoSource !== "待确认"
+          ) {
+            row.source = row.autoSource;
+            row.note = row.autoNote;
+          } else {
+            row.source = "手动修改";
+            row.note = "已手动修改，请确认";
+          }
+
+          input.classList.toggle("empty", !val);
+          updateRowUI(row);
+          updateSummary();
+        });
+
+        els.resultBody.addEventListener("click", (e) => {
+          const btn = e.target.closest('button[data-role="delete"]');
+          if (!btn || isBusy) return;
+          const tr = btn.closest("tr");
+          const id = Number(tr.dataset.id);
+          rows = rows.filter((r) => r.id !== id);
+          renderTable();
+        });
+
+        // ================= 按钮事件：输入/解析 =================
         els.toggleKey.addEventListener("click", () => {
           els.apiKey.type =
             els.apiKey.type === "password" ? "text" : "password";
@@ -486,111 +1041,95 @@
         });
 
         els.clearBtn.addEventListener("click", () => {
+          if (isBusy) return;
           els.trackNos.value = "";
           els.fileInput.value = "";
           els.progressText.textContent = "";
-          els.resultBody.innerHTML =
-            '<tr><td colspan="7" class="status-wait">已清空</td></tr>';
           els.rawResponse.textContent = "";
           els.rawResponse.classList.add("hidden");
-          rowsData = [];
-          els.exportBtn.disabled = true;
+          rows = [];
+          renderTable();
         });
 
-        function escapeHtml(str) {
-          if (str == null) return "";
-          return String(str)
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;");
-        }
-
-        function cleanCell(s) {
-          return (s || "")
-            .replace(/^\ufeff/, "")
-            .replace(/^"|"$/g, "")
-            .trim();
-        }
-
-        function isHeaderLine(cols) {
-          const a = cleanCell(cols[0]).toLowerCase();
-          const b = cleanCell(cols[1]).toLowerCase();
-
-          const courierHeaders = [
-            "快递简码",
-            "物流商",
-            "物流商代码",
-            "courier",
-            "courier_code",
-            "couriercode",
-            "carrier",
-          ];
-          const trackHeaders = [
-            "快递单号",
-            "物流单号",
-            "运单号",
-            "trackno",
-            "track_no",
-            "tracking_number",
-            "tracking number",
-          ];
-
-          return (
-            courierHeaders.some((h) => a.includes(h)) ||
-            trackHeaders.some((h) => b.includes(h))
-          );
-        }
-
-        // 第一列物流商代码，第二列运单号
-        function parseInput(raw) {
-          const lines = raw.split(/\r?\n/);
-          const valid = [];
-          const invalid = [];
-          const seen = new Set();
-
-          for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed) continue;
-
-            const rawCols = trimmed
-              .split(/[\t,;]+/)
-              .map(cleanCell)
-              .filter(Boolean);
-            if (rawCols.length === 0) continue;
-            if (isHeaderLine(rawCols)) continue;
-
-            const courierCode = rawCols[0] || "";
-            const trackNo = rawCols[1] || "";
-
-            if (!courierCode || !trackNo) {
-              const key = trackNo || courierCode || trimmed;
-              if (!seen.has(key)) {
-                seen.add(key);
-                invalid.push({
-                  trackNo: trackNo || "(缺失运单号)",
-                  courierCode: courierCode || "",
-                  reason: "格式应为：第一列物流商代码, 第二列运单号",
-                });
-              }
-              continue;
-            }
-
-            if (!seen.has(trackNo)) {
-              seen.add(trackNo);
-              valid.push({ trackNo, courierCode: courierCode.toLowerCase() });
-            }
+        els.parseBtn.addEventListener("click", () => {
+          if (isBusy) return;
+          const raw = els.trackNos.value;
+          if (!raw.trim()) {
+            alert("请先粘贴或导入运单数据");
+            return;
           }
-          return { valid, invalid };
+
+          rows = parseInputToRows(raw);
+          if (rows.length === 0) {
+            alert("未解析到有效运单号，请检查格式");
+            renderTable();
+            return;
+          }
+
+          els.rawResponse.textContent = "";
+          els.rawResponse.classList.add("hidden");
+          els.progressText.textContent = "";
+          renderTable();
+        });
+
+        els.removePendingBtn.addEventListener("click", () => {
+          if (isBusy) return;
+          if (rows.length === 0) return;
+          const before = rows.length;
+          rows = rows.filter((r) => r.courierCode);
+          renderTable();
+          els.progressText.textContent = `已移除待确认行：${before - rows.length} 行，剩余 ${rows.length} 行。`;
+        });
+
+        // ================= 校验与锁定 =================
+        function validateBeforeExecute() {
+          if (rows.length === 0) {
+            alert("请先解析生成预览");
+            return false;
+          }
+          const emptyRows = rows.filter((r) => !r.courierCode || !r.trackNo);
+          if (emptyRows.length > 0) {
+            alert(
+              `还有 ${emptyRows.length} 行快递简码为空（待确认）。请先填写/修改，或点击“移除待确认行”。`,
+            );
+            const firstId = emptyRows[0].id;
+            const tr = getRowEl(firstId);
+            if (tr) {
+              tr.scrollIntoView({ behavior: "smooth", block: "center" });
+              const inp = tr.querySelector('input[data-role="courier"]');
+              if (inp) inp.focus();
+            }
+            return false;
+          }
+          return true;
         }
 
-        function chunk(arr, size) {
-          const out = [];
-          for (let i = 0; i < arr.length; i += size)
-            out.push(arr.slice(i, i + size));
-          return out;
+        function setBusy(busy) {
+          isBusy = busy;
+          const btns = [
+            els.parseBtn,
+            els.clearBtn,
+            els.importFileBtn,
+            els.exportPreviewBtn,
+            els.exportTemplateBtn,
+            els.exportResultBtn,
+            els.removePendingBtn,
+            els.importOnlyBtn,
+            els.queryOnlyBtn,
+            els.runBtn,
+          ];
+          btns.forEach((b) => (b.disabled = busy));
+          if (!busy) {
+            // 恢复基础可点击状态
+            rows.forEach(updateRowUI);
+          } else {
+            els.resultBody
+              .querySelectorAll("input, button")
+              .forEach((el) => (el.disabled = true));
+          }
         }
 
+        // ================= API 请求 =================
         async function postJson(url, apiKey, bodyObj) {
           const resp = await fetch(url, {
             method: "POST",
@@ -609,6 +1148,13 @@
           return { ok: resp.ok, status: resp.status, json, text };
         }
 
+        function toArray(x) {
+          if (!x) return [];
+          if (Array.isArray(x)) return x;
+          if (Array.isArray(x.content)) return x.content;
+          return [];
+        }
+
         function parseImportResult(res) {
           const map = new Map();
           const j = res.json;
@@ -620,63 +1166,40 @@
           }
 
           const data = j && (j.data || j);
-          const accepted =
-            data && (data.accepted || data.successList || data.acceptedList);
-          const rejected =
-            data && (data.rejected || data.failList || data.rejectedList);
+          const accepted = toArray(
+            data && (data.accepted || data.successList || data.acceptedList),
+          );
+          const rejected = toArray(
+            data && (data.rejected || data.failList || data.rejectedList),
+          );
 
-          if (Array.isArray(accepted)) {
-            for (const item of accepted) {
-              const no =
-                item.trackNo ||
-                item.trackingNumber ||
-                (typeof item === "string" ? item : "");
-              if (no) map.set(no, { accepted: true, reason: "已导入" });
-            }
+          for (const item of accepted) {
+            const no =
+              item.trackNo ||
+              item.trackingNumber ||
+              (typeof item === "string" ? item : "");
+            if (no) map.set(no, { accepted: true, reason: "已导入" });
           }
-          if (Array.isArray(rejected)) {
-            for (const item of rejected) {
-              const no = item.trackNo || item.trackingNumber || "";
-              const reason =
-                item.reason || item.msg || item.message || "导入被拒绝";
-              if (no) map.set(no, { accepted: false, reason });
-            }
+          for (const item of rejected) {
+            const no = item.trackNo || item.trackingNumber || "";
+            const reason =
+              item.reason || item.msg || item.message || "导入被拒绝";
+            if (no) map.set(no, { accepted: false, reason });
           }
 
           if (map.size === 0) {
             const codeOk =
               j && (j.code === 0 || j.code === 200 || j.success === true);
             if (codeOk || res.ok) {
-              const list = data && (data.trackNoInfos || data.list);
-              if (Array.isArray(list)) {
-                for (const item of list) {
-                  const no = item.trackNo || "";
-                  if (no) map.set(no, { accepted: true, reason: "已导入" });
-                }
+              const list = toArray(data && (data.trackNoInfos || data.list));
+              for (const item of list) {
+                const no = item.trackNo || "";
+                if (no) map.set(no, { accepted: true, reason: "已导入" });
               }
             }
           }
 
           return { map, globalError: null };
-        }
-
-        function normalizeTime(v) {
-          if (v == null || v === "") return "";
-          if (typeof v === "number") {
-            const ms = v < 1e12 ? v * 1000 : v;
-            const d = new Date(ms);
-            if (!isNaN(d)) {
-              const y = d.getFullYear();
-              const m = String(d.getMonth() + 1).padStart(2, "0");
-              const day = String(d.getDate()).padStart(2, "0");
-              return `${y}/${m}/${day}`;
-            }
-          }
-          const s = String(v).trim();
-          const m = s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
-          if (m)
-            return `${m[1]}/${m[2].padStart(2, "0")}/${m[3].padStart(2, "0")}`;
-          return s;
         }
 
         function extractQuerySummary(json) {
@@ -686,24 +1209,15 @@
           let rejectedMsg = "";
 
           if (json.data) {
-            if (
-              Array.isArray(json.data.rejected) &&
-              json.data.rejected.length > 0
-            ) {
-              const r = json.data.rejected[0];
+            const rejectedList = toArray(json.data.rejected);
+            if (rejectedList.length > 0) {
+              const r = rejectedList[0];
               rejectedMsg = r.reason || r.msg || r.message || "查询被拒绝";
             }
 
-            if (
-              json.data.accepted &&
-              Array.isArray(json.data.accepted.content)
-            ) {
-              item = json.data.accepted.content[0];
-            } else if (
-              json.data.accepted &&
-              Array.isArray(json.data.accepted)
-            ) {
-              item = json.data.accepted[0];
+            const acceptedList = toArray(json.data.accepted);
+            if (acceptedList.length > 0) {
+              item = acceptedList[0];
             } else if (
               json.data.trackNoInfos &&
               Array.isArray(json.data.trackNoInfos)
@@ -727,18 +1241,15 @@
             local.trackingDetails || item.trackingDetails || item.events || [];
           const latest = details[0] || {};
 
-          // 主状态：顶层 transitStatus
           const rawMain =
             item.transitStatus || item.mainStatus || item.status || "";
 
-          // 子状态：优先最新轨迹节点里的 transitSubStatus
           const candidateSub =
             (latest && latest.transitSubStatus) ||
             item.transitSubStatus ||
             item.subStatus ||
             "";
 
-          // 避免把旧的数字码 001 当成子状态
           let rawSub = candidateSub;
           if (
             !rawSub &&
@@ -768,146 +1279,12 @@
           };
         }
 
-        // 同阶段判断
-        function comparePhase(mainPhase, subPhase) {
-          const a = String(mainPhase || "").trim();
-          const b = String(subPhase || "").trim();
-          if (!a || !b) return "N/A";
-          return a === b ? "TRUE" : "FALSE";
-        }
+        // ================= 执行：导入 / 查询 =================
+        async function executeImport(apiKey, importUrl) {
+          let okCount = 0;
+          let failCount = 0;
 
-        function renderCompare(flag) {
-          if (flag === "TRUE") return '<span class="status-ok">TRUE</span>';
-          if (flag === "FALSE") return '<span class="status-err">FALSE</span>';
-          return '<span class="status-wait">N/A</span>';
-        }
-
-        function updateRowCell(trackNo, patch) {
-          const rowEl = document.querySelector(
-            `tr[data-track="${CSS.escape(trackNo)}"]`,
-          );
-          if (!rowEl) return;
-
-          const mainCell = rowEl.querySelector('[data-col="main"]');
-          const subCell = rowEl.querySelector('[data-col="sub"]');
-          const remarkCell = rowEl.querySelector('[data-col="remark"]');
-          const timeCell = rowEl.querySelector('[data-col="time"]');
-          const noteCell = rowEl.querySelector('[data-col="note"]');
-
-          if (patch.mainHtml !== undefined) mainCell.innerHTML = patch.mainHtml;
-          if (patch.subHtml !== undefined) subCell.innerHTML = patch.subHtml;
-          if (patch.remarkHtml !== undefined)
-            remarkCell.innerHTML = patch.remarkHtml;
-          if (patch.timeHtml !== undefined) timeCell.innerHTML = patch.timeHtml;
-          if (patch.noteHtml !== undefined) noteCell.innerHTML = patch.noteHtml;
-
-          const data = rowsData.find((r) => r.trackNo === trackNo);
-          if (data && patch.exportFields)
-            Object.assign(data, patch.exportFields);
-        }
-
-        function buildRow(item) {
-          const tr = document.createElement("tr");
-          tr.dataset.track = item.trackNo;
-          tr.innerHTML = `
-      <td class="mono">${escapeHtml(item.trackNo)}</td>
-      <td data-col="main" class="status-wait">—</td>
-      <td data-col="sub" class="status-wait">—</td>
-      <td data-col="remark" class="status-wait">—</td>
-      <td data-col="time" class="status-wait">—</td>
-      <td class="mono">${escapeHtml(item.courierCode || "—")}</td>
-      <td data-col="note" class="status-wait">—</td>
-    `;
-          els.resultBody.appendChild(tr);
-          return tr;
-        }
-
-        function sleep(ms) {
-          return new Promise((r) => setTimeout(r, ms));
-        }
-
-        els.runBtn.addEventListener("click", async () => {
-          const apiKey = els.apiKey.value.trim();
-          if (!apiKey) {
-            alert("请先填写 API Token");
-            return;
-          }
-
-          const { valid, invalid } = parseInput(els.trackNos.value);
-          if (valid.length === 0 && invalid.length === 0) {
-            alert("请至少输入一行：物流商代码,运单号");
-            return;
-          }
-
-          const importUrl = els.importUrl.value.trim();
-          const queryUrl = els.queryUrl.value.trim();
-          const waitMs = Math.max(0, Number(els.waitSec.value || 0)) * 1000;
-          const queryDelayMs = Math.max(0, Number(els.queryDelay.value || 0));
-
-          els.runBtn.disabled = true;
-          els.exportBtn.disabled = true;
-          els.resultBody.innerHTML = "";
-          els.rawResponse.textContent = "";
-          els.rawResponse.classList.add("hidden");
-          rowsData = [];
-
-          // 无效行
-          for (const bad of invalid) {
-            rowsData.push({
-              trackNo: bad.trackNo,
-              courierCode: bad.courierCode || "",
-              mainStatus: "",
-              subStatus: "",
-              remark: "N/A",
-              lastTime: "",
-              note: bad.reason,
-            });
-            buildRow({
-              trackNo: bad.trackNo,
-              courierCode: bad.courierCode || "",
-            });
-            updateRowCell(bad.trackNo, {
-              mainHtml: '<span class="status-wait">—</span>',
-              subHtml: '<span class="status-wait">—</span>',
-              remarkHtml: renderCompare("N/A"),
-              timeHtml: '<span class="status-wait">—</span>',
-              noteHtml: `<span class="status-err">${escapeHtml(bad.reason)}</span>`,
-              exportFields: {
-                mainStatus: "",
-                subStatus: "",
-                remark: "N/A",
-                lastTime: "",
-                note: bad.reason,
-              },
-            });
-          }
-
-          // 有效行
-          for (const item of valid) {
-            rowsData.push({
-              trackNo: item.trackNo,
-              courierCode: item.courierCode,
-              mainStatus: "",
-              subStatus: "",
-              remark: "N/A",
-              lastTime: "",
-              note: "",
-            });
-            buildRow(item);
-          }
-
-          if (valid.length === 0) {
-            els.runBtn.disabled = false;
-            els.exportBtn.disabled = false;
-            els.progressText.textContent = `全部 ${invalid.length} 行格式不正确，已跳过。`;
-            return;
-          }
-
-          let importOkCount = 0;
-          let importFailCount = 0;
-
-          // 1. 分批导入（每批 <= 100）
-          const batches = chunk(valid, 100);
+          const batches = chunk(rows, 100);
           for (let b = 0; b < batches.length; b++) {
             const batch = batches[b];
             els.progressText.innerHTML = `<span class="spinner"></span>正在导入第 ${b + 1}/${batches.length} 批（${batch.length} 个）...`;
@@ -917,11 +1294,11 @@
               courierCode: x.courierCode,
             }));
 
-            let impRes;
+            let res;
             try {
-              impRes = await postJson(importUrl, apiKey, body);
+              res = await postJson(importUrl, apiKey, body);
             } catch (err) {
-              impRes = {
+              res = {
                 ok: false,
                 status: 0,
                 json: null,
@@ -929,68 +1306,60 @@
               };
             }
 
-            els.rawResponse.textContent = impRes.json
-              ? JSON.stringify(impRes.json, null, 2)
-              : impRes.text;
-            const { map, globalError } = parseImportResult(impRes);
+            els.rawResponse.textContent = res.json
+              ? JSON.stringify(res.json, null, 2)
+              : res.text;
+
+            const { map, globalError } = parseImportResult(res);
 
             if (globalError) {
-              importFailCount += batch.length;
-              for (const x of batch) {
-                updateRowCell(x.trackNo, {
-                  noteHtml: `<span class="status-err">${escapeHtml(globalError.slice(0, 200))}</span>`,
-                  exportFields: { note: globalError.slice(0, 200) },
-                });
+              failCount += batch.length;
+              for (const r of batch) {
+                r.importStatus = "导入失败";
+                r.note = globalError.slice(0, 200);
+                updateRowUI(r);
               }
             } else {
-              for (const x of batch) {
-                const info = map.get(x.trackNo);
+              for (const r of batch) {
+                const info = map.get(r.trackNo);
                 if (info && info.accepted === false) {
-                  importFailCount++;
-                  updateRowCell(x.trackNo, {
-                    noteHtml: `<span class="status-err">导入拒绝：${escapeHtml(info.reason)}</span>`,
-                    exportFields: { note: `导入拒绝：${info.reason}` },
-                  });
+                  failCount++;
+                  r.importStatus = "拒绝";
+                  r.note = `导入拒绝：${info.reason}`;
                 } else if (info && info.accepted === true) {
-                  importOkCount++;
-                  updateRowCell(x.trackNo, {
-                    noteHtml: '<span class="status-ok">导入已接受</span>',
-                    exportFields: { note: "导入已接受" },
-                  });
+                  okCount++;
+                  r.importStatus = "已接受";
+                  r.note = "导入已接受";
                 } else {
-                  importOkCount++;
-                  updateRowCell(x.trackNo, {
-                    noteHtml: '<span class="status-ok">导入已提交</span>',
-                    exportFields: { note: "导入已提交" },
-                  });
+                  okCount++;
+                  r.importStatus = "已提交";
+                  r.note = "导入已提交";
                 }
+                updateRowUI(r);
               }
             }
           }
 
-          // 2. 等待后台拉取
-          if (waitMs > 0) {
-            els.progressText.innerHTML = `<span class="spinner"></span>导入完成，等待 ${waitMs / 1000} 秒后查询...`;
-            await sleep(waitMs);
-          }
+          return { okCount, failCount };
+        }
 
-          // 3. 逐个查询
-          let queryOkCount = 0;
-          let queryFailCount = 0;
+        async function executeQuery(apiKey, queryUrl, queryDelayMs) {
+          let okCount = 0;
+          let failCount = 0;
 
-          for (let i = 0; i < valid.length; i++) {
-            const x = valid[i];
-            els.progressText.innerHTML = `<span class="spinner"></span>正在查询 ${i + 1}/${valid.length}：${escapeHtml(x.trackNo)}`;
+          for (let i = 0; i < rows.length; i++) {
+            const r = rows[i];
+            els.progressText.innerHTML = `<span class="spinner"></span>正在查询 ${i + 1}/${rows.length}：${escapeHtml(r.trackNo)}`;
 
-            let qRes;
+            let res;
             try {
-              qRes = await postJson(queryUrl, apiKey, {
+              res = await postJson(queryUrl, apiKey, {
                 trackNoInfos: [
-                  { trackNo: x.trackNo, courierCode: x.courierCode },
+                  { trackNo: r.trackNo, courierCode: r.courierCode },
                 ],
               });
             } catch (err) {
-              qRes = {
+              res = {
                 ok: false,
                 status: 0,
                 json: null,
@@ -998,162 +1367,228 @@
               };
             }
 
-            els.rawResponse.textContent = qRes.json
-              ? JSON.stringify(qRes.json, null, 2)
-              : qRes.text;
+            els.rawResponse.textContent = res.json
+              ? JSON.stringify(res.json, null, 2)
+              : res.text;
 
-            if (!qRes.ok) {
-              queryFailCount++;
+            if (!res.ok) {
+              failCount++;
               const msg =
-                (qRes.json && (qRes.json.msg || qRes.json.message)) ||
-                qRes.text ||
-                `HTTP ${qRes.status}`;
-              updateRowCell(x.trackNo, {
-                mainHtml: '<span class="status-wait">—</span>',
-                subHtml: '<span class="status-wait">—</span>',
-                remarkHtml: renderCompare("N/A"),
-                timeHtml: '<span class="status-wait">—</span>',
-                noteHtml: `<span class="status-err">查询失败：${escapeHtml(String(msg).slice(0, 200))}</span>`,
-                exportFields: {
-                  mainStatus: "",
-                  subStatus: "",
-                  remark: "N/A",
-                  lastTime: "",
-                  note: `查询失败：${String(msg).slice(0, 200)}`,
-                },
-              });
+                (res.json && (res.json.msg || res.json.message)) ||
+                res.text ||
+                `HTTP ${res.status}`;
+              r.mainStatus = "—";
+              r.subStatus = "—";
+              r.remark = "N/A";
+              r.lastTime = "—";
+              r.note = `查询失败：${String(msg).slice(0, 200)}`;
+              updateRowUI(r);
             } else {
-              const summary = extractQuerySummary(qRes.json);
+              const summary = extractQuerySummary(res.json);
 
               if (summary && summary.error) {
-                queryFailCount++;
-                updateRowCell(x.trackNo, {
-                  mainHtml: '<span class="status-wait">—</span>',
-                  subHtml: '<span class="status-wait">—</span>',
-                  remarkHtml: renderCompare("N/A"),
-                  timeHtml: '<span class="status-wait">—</span>',
-                  noteHtml: `<span class="status-err">${escapeHtml(summary.error)}</span>`,
-                  exportFields: {
-                    mainStatus: "",
-                    subStatus: "",
-                    remark: "N/A",
-                    lastTime: "",
-                    note: summary.error,
-                  },
-                });
+                failCount++;
+                r.mainStatus = "—";
+                r.subStatus = "—";
+                r.remark = "N/A";
+                r.lastTime = "—";
+                r.note = summary.error;
+                updateRowUI(r);
               } else if (
                 !summary ||
                 (!summary.mainText && !summary.subText && !summary.lastTime)
               ) {
+                failCount++;
                 const msg =
-                  (qRes.json && (qRes.json.msg || qRes.json.message)) ||
+                  (res.json && (res.json.msg || res.json.message)) ||
                   "暂无轨迹数据（可能仍在拉取）";
-                updateRowCell(x.trackNo, {
-                  mainHtml: '<span class="status-warn">—</span>',
-                  subHtml: '<span class="status-warn">—</span>',
-                  remarkHtml: renderCompare("N/A"),
-                  timeHtml: '<span class="status-warn">—</span>',
-                  noteHtml: `<span class="status-warn">${escapeHtml(msg)}</span>`,
-                  exportFields: {
-                    mainStatus: "",
-                    subStatus: "",
-                    remark: "N/A",
-                    lastTime: "",
-                    note: msg,
-                  },
-                });
-                queryFailCount++;
+                r.mainStatus = "—";
+                r.subStatus = "—";
+                r.remark = "N/A";
+                r.lastTime = "—";
+                r.note = msg;
+                updateRowUI(r);
               } else {
-                queryOkCount++;
+                okCount++;
                 const remarkFlag = comparePhase(
                   summary.mainPhase,
                   summary.subPhase,
                 );
-
-                updateRowCell(x.trackNo, {
-                  mainHtml: summary.mainText
-                    ? escapeHtml(summary.mainText)
-                    : '<span class="status-wait">—</span>',
-                  subHtml: summary.subText
-                    ? escapeHtml(summary.subText)
-                    : '<span class="status-wait">—</span>',
-                  remarkHtml: renderCompare(remarkFlag),
-                  timeHtml: summary.lastTime
-                    ? escapeHtml(summary.lastTime)
-                    : '<span class="status-wait">—</span>',
-                  noteHtml: '<span class="status-ok">查询成功</span>',
-                  exportFields: {
-                    mainStatus: summary.mainText,
-                    subStatus: summary.subText,
-                    remark: remarkFlag,
-                    lastTime: summary.lastTime,
-                    note: "查询成功",
-                  },
-                });
+                r.mainStatus = summary.mainText || "—";
+                r.subStatus = summary.subText || "—";
+                r.remark = remarkFlag;
+                r.lastTime = summary.lastTime || "—";
+                r.note = "查询成功";
+                updateRowUI(r);
               }
             }
 
-            if (queryDelayMs > 0 && i < valid.length - 1)
+            if (queryDelayMs > 0 && i < rows.length - 1)
               await sleep(queryDelayMs);
           }
 
-          els.runBtn.disabled = false;
-          els.exportBtn.disabled = false;
-          els.progressText.textContent = `完成：有效 ${valid.length}，格式错误跳过 ${invalid.length}；导入成功/提交 ${importOkCount}，导入失败 ${importFailCount}；查询有数据 ${queryOkCount}，无数据/失败 ${queryFailCount}`;
-        });
+          return { okCount, failCount };
+        }
 
+        async function runAction(mode) {
+          if (isBusy) return;
+          if (!validateBeforeExecute()) return;
+
+          const apiKey = els.apiKey.value.trim();
+          if (!apiKey) {
+            alert("请先填写 API Token");
+            return;
+          }
+
+          const labelMap = {
+            import: "仅导入",
+            query: "仅查询",
+            both: "导入并查询",
+          };
+          if (
+            !confirm(
+              `确认对当前 ${rows.length} 条运单执行“${labelMap[mode]}”吗？`,
+            )
+          )
+            return;
+
+          const importUrl = els.importUrl.value.trim();
+          const queryUrl = els.queryUrl.value.trim();
+          const waitMs = Math.max(0, Number(els.waitSec.value || 0)) * 1000;
+          const queryDelayMs = Math.max(0, Number(els.queryDelay.value || 0));
+
+          setBusy(true);
+          els.progressText.textContent = "";
+
+          try {
+            let importOk = 0,
+              importFail = 0;
+            let queryOk = 0,
+              queryFail = 0;
+
+            if (mode === "import" || mode === "both") {
+              const res = await executeImport(apiKey, importUrl);
+              importOk = res.okCount;
+              importFail = res.failCount;
+            }
+
+            if (mode === "both" && waitMs > 0) {
+              els.progressText.innerHTML = `<span class="spinner"></span>导入完成，等待 ${waitMs / 1000} 秒后查询...`;
+              await sleep(waitMs);
+            }
+
+            if (mode === "query" || mode === "both") {
+              const res = await executeQuery(apiKey, queryUrl, queryDelayMs);
+              queryOk = res.okCount;
+              queryFail = res.failCount;
+            }
+
+            if (mode === "import") {
+              els.progressText.textContent = `仅导入完成：成功/提交 ${importOk}，失败/拒绝 ${importFail}。`;
+            } else if (mode === "query") {
+              els.progressText.textContent = `仅查询完成：有数据 ${queryOk}，无数据/失败 ${queryFail}。`;
+            } else {
+              els.progressText.textContent = `导入并查询完成：导入成功/提交 ${importOk}，导入失败 ${importFail}；查询有数据 ${queryOk}，无数据/失败 ${queryFail}。`;
+            }
+          } finally {
+            setBusy(false);
+            updateSummary();
+          }
+        }
+
+        els.importOnlyBtn.addEventListener("click", () => runAction("import"));
+        els.queryOnlyBtn.addEventListener("click", () => runAction("query"));
+        els.runBtn.addEventListener("click", () => runAction("both"));
+
+        // ================= CSV 导出 =================
         function csvEscape(v) {
           const s = v == null ? "" : String(v);
           return `"${s.replace(/"/g, '""')}"`;
         }
 
-        els.exportBtn.addEventListener("click", () => {
-          if (!rowsData.length) {
-            alert("暂无可导出的结果");
-            return;
-          }
-
-          const headers = [
-            "物流单号",
-            "物流主状态",
-            "物流子状态",
-            "备注",
-            "最新轨迹时间",
-            "传入物流商",
-            "说明/错误",
-          ];
+        function downloadCsv(filename, headers, dataRows) {
           const lines = [headers.map(csvEscape).join(",")];
-
-          for (const r of rowsData) {
-            lines.push(
-              [
-                r.trackNo,
-                r.mainStatus || "",
-                r.subStatus || "",
-                r.remark || "",
-                r.lastTime || "",
-                r.courierCode || "",
-                r.note || "",
-              ]
-                .map(csvEscape)
-                .join(","),
-            );
+          for (const r of dataRows) {
+            lines.push(r.map(csvEscape).join(","));
           }
-
           const csv = "\uFEFF" + lines.join("\r\n");
           const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
           const url = URL.createObjectURL(blob);
           const a = document.createElement("a");
-          const ts = new Date()
-            .toISOString()
-            .replace(/[-:T]/g, "")
-            .slice(0, 14);
           a.href = url;
-          a.download = `track123_result_${ts}.csv`;
+          a.download = filename;
           document.body.appendChild(a);
           a.click();
           document.body.removeChild(a);
           URL.revokeObjectURL(url);
+        }
+
+        function timestamp() {
+          return new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
+        }
+
+        els.exportPreviewBtn.addEventListener("click", () => {
+          if (rows.length === 0) {
+            alert("暂无预览数据");
+            return;
+          }
+          const headers = [
+            "快递简码(必填)",
+            "快递单号(必填)",
+            "传入渠道",
+            "识别来源",
+            "说明/提示",
+          ];
+          const data = rows.map((r) => [
+            r.courierCode || "",
+            r.trackNo,
+            r.channel || "",
+            r.source || "",
+            r.note || "",
+          ]);
+          downloadCsv(`track123_preview_${timestamp()}.csv`, headers, data);
+        });
+
+        els.exportTemplateBtn.addEventListener("click", () => {
+          if (rows.length === 0) {
+            alert("暂无预览数据");
+            return;
+          }
+          const headers = ["快递简码(必填)", "快递单号(必填)"];
+          const data = rows.map((r) => [r.courierCode || "", r.trackNo]);
+          downloadCsv(
+            `track123_import_template_${timestamp()}.csv`,
+            headers,
+            data,
+          );
+        });
+
+        els.exportResultBtn.addEventListener("click", () => {
+          if (rows.length === 0) {
+            alert("暂无结果数据");
+            return;
+          }
+          const headers = [
+            "物流单号",
+            "传入物流商",
+            "导入状态",
+            "物流主状态",
+            "物流子状态",
+            "备注",
+            "最新轨迹时间",
+            "说明/错误",
+          ];
+          const data = rows.map((r) => [
+            r.trackNo,
+            r.courierCode || "",
+            r.importStatus || "",
+            r.mainStatus || "",
+            r.subStatus || "",
+            r.remark || "N/A",
+            r.lastTime || "",
+            r.note || "",
+          ]);
+          downloadCsv(`track123_result_${timestamp()}.csv`, headers, data);
         });
       })();
     </script>
