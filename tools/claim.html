@@ -1,0 +1,982 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>索赔文件生成工具</title>
+    <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei",
+          sans-serif;
+        background: #f4f6f9;
+        margin: 0;
+        padding: 24px;
+        color: #1f2937;
+      }
+      .container {
+        max-width: 1280px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 22px;
+        margin: 0 0 6px;
+      }
+      .sub {
+        color: #6b7280;
+        font-size: 13px;
+        margin-bottom: 20px;
+      }
+      .card {
+        background: #fff;
+        border-radius: 10px;
+        padding: 18px 20px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+        margin-bottom: 18px;
+      }
+      .card h2 {
+        font-size: 15px;
+        margin: 0 0 14px;
+        color: #374151;
+      }
+      .file-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 14px;
+      }
+      .file-item label {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+        margin-bottom: 6px;
+        color: #374151;
+      }
+      .file-item input[type="file"] {
+        width: 100%;
+        font-size: 12px;
+        padding: 6px;
+        border: 1px dashed #cbd5e1;
+        border-radius: 6px;
+        background: #f8fafc;
+      }
+      .actions {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 14px;
+      }
+      button {
+        border: none;
+        border-radius: 7px;
+        padding: 9px 18px;
+        font-size: 14px;
+        cursor: pointer;
+        font-weight: 600;
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+      .btn-primary {
+        background: #2563eb;
+        color: #fff;
+      }
+      .btn-primary:hover {
+        background: #1d4ed8;
+      }
+      .btn-success {
+        background: #059669;
+        color: #fff;
+      }
+      .btn-success:hover {
+        background: #047857;
+      }
+      .btn-secondary {
+        background: #e5e7eb;
+        color: #374151;
+      }
+      .btn-secondary:hover {
+        background: #d1d5db;
+      }
+      .table-wrap {
+        overflow-x: auto;
+        margin-top: 12px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+      th,
+      td {
+        border: 1px solid #e5e7eb;
+        padding: 7px 9px;
+        text-align: left;
+        white-space: nowrap;
+      }
+      th {
+        background: #f1f5f9;
+        font-weight: 600;
+        color: #374151;
+      }
+      td input.carrier-input {
+        width: 150px;
+        padding: 5px 7px;
+        border: 1px solid #cbd5e1;
+        border-radius: 5px;
+        font-size: 13px;
+      }
+      .row-status {
+        font-size: 12px;
+        color: #6b7280;
+        white-space: normal;
+        min-width: 140px;
+      }
+      .row-status.ok {
+        color: #059669;
+        font-weight: 600;
+      }
+      .row-status.warn {
+        color: #d97706;
+      }
+      .row-status.error {
+        color: #dc2626;
+      }
+      .row-status.info {
+        color: #2563eb;
+      }
+      .log {
+        background: #0f172a;
+        color: #e2e8f0;
+        border-radius: 8px;
+        padding: 12px 14px;
+        font-family: Consolas, Monaco, monospace;
+        font-size: 12px;
+        line-height: 1.7;
+        max-height: 220px;
+        overflow-y: auto;
+        white-space: pre-wrap;
+      }
+      .empty {
+        color: #9ca3af;
+        font-size: 13px;
+        padding: 18px 0;
+        text-align: center;
+      }
+      .note {
+        font-size: 12px;
+        color: #6b7280;
+        line-height: 1.7;
+        margin-top: 8px;
+      }
+      .badge {
+        display: inline-block;
+        padding: 1px 7px;
+        border-radius: 999px;
+        background: #eef2ff;
+        color: #3730a3;
+        font-size: 11px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>索赔文件生成工具</h1>
+      <div class="sub">
+        按系统单号关联订单信息 / 收货信息，按 SKU
+        关联产品信息，逐行生成索赔文件并打包 ZIP 下载。
+      </div>
+
+      <div class="card">
+        <h2>1. 上传文件</h2>
+        <div class="file-grid">
+          <div class="file-item">
+            <label>索赔数据（主表）</label>
+            <input type="file" id="claimFile" accept=".xlsx" />
+          </div>
+          <div class="file-item">
+            <label>订单信息</label>
+            <input type="file" id="orderFile" accept=".xlsx" />
+          </div>
+          <div class="file-item">
+            <label>产品信息</label>
+            <input type="file" id="productFile" accept=".xlsx" />
+          </div>
+          <div class="file-item">
+            <label>收货信息</label>
+            <input type="file" id="receiverFile" accept=".xlsx" />
+          </div>
+          <div class="file-item">
+            <label>索赔文件模板</label>
+            <input type="file" id="templateFile" accept=".xlsx" />
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn-primary" id="parseBtn">解析索赔数据并预览</button>
+          <button class="btn-success" id="generateBtn" disabled>
+            生成并下载 ZIP
+          </button>
+          <button class="btn-secondary" id="clearLogBtn">清空日志</button>
+        </div>
+        <div class="note">
+          提示：物流商由用户逐行填写，只用于文件名；Carrier 固定填
+          FedEX；图片需生成后手动贴。
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>
+          2. 索赔数据行 <span class="badge" id="rowCountBadge">0 行</span>
+        </h2>
+        <div id="claimTableWrap" class="table-wrap">
+          <div class="empty">请先上传索赔数据并点击“解析索赔数据并预览”。</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>3. 运行日志</h2>
+        <div class="log" id="log">等待操作...</div>
+      </div>
+    </div>
+
+    <script>
+      /* =========================================================
+   全局
+   ========================================================= */
+      const fileInputs = {
+        claim: document.getElementById("claimFile"),
+        order: document.getElementById("orderFile"),
+        product: document.getElementById("productFile"),
+        receiver: document.getElementById("receiverFile"),
+        template: document.getElementById("templateFile"),
+      };
+
+      let claimRows = []; // 索赔数据行对象数组
+      let parseDone = false;
+
+      const $ = (id) => document.getElementById(id);
+
+      /* =========================================================
+   工具函数
+   ========================================================= */
+      function log(msg, type = "info") {
+        const el = $("log");
+        const time = new Date().toLocaleTimeString("zh-CN", { hour12: false });
+        const prefix =
+          type === "error" ? "[错误]" : type === "warn" ? "[提示]" : "[信息]";
+        el.textContent += `\n${time} ${prefix} ${msg}`;
+        el.scrollTop = el.scrollHeight;
+      }
+
+      function escapeHtml(str) {
+        return String(str == null ? "" : str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function cleanFileName(name) {
+        return String(name == null ? "" : name)
+          .replace(/[\\/:*?"<>|]/g, "_")
+          .trim();
+      }
+
+      function getTodayCompact() {
+        const d = new Date();
+        const pad = (n) => String(n).padStart(2, "0");
+        return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+      }
+
+      /** 取单元格展示值（兼容公式、富文本、超链接、日期） */
+      function cellValue(cell) {
+        if (!cell) return "";
+        const v = cell.value;
+        if (v === null || v === undefined) return "";
+        if (v instanceof Date) return v;
+        if (typeof v === "object") {
+          if (v.formula || v.sharedFormula) {
+            return v.result !== undefined && v.result !== null ? v.result : "";
+          }
+          if (Array.isArray(v.richText)) {
+            return v.richText.map((t) => t.text || "").join("");
+          }
+          if (v.text !== undefined) return v.text;
+          if (v.hyperlink !== undefined) return v.text || v.hyperlink;
+        }
+        return v;
+      }
+
+      /** 解析日期为年月日时分秒（尽量不受时区影响） */
+      function parseDateParts(value) {
+        if (value instanceof Date) {
+          return {
+            y: value.getUTCFullYear(),
+            m: value.getUTCMonth() + 1,
+            d: value.getUTCDate(),
+            h: value.getUTCHours(),
+            min: value.getUTCMinutes(),
+            s: value.getUTCSeconds(),
+          };
+        }
+        if (typeof value === "number") {
+          // Excel 序列日期
+          const date = new Date(Math.round((value - 25569) * 86400 * 1000));
+          return {
+            y: date.getUTCFullYear(),
+            m: date.getUTCMonth() + 1,
+            d: date.getUTCDate(),
+            h: date.getUTCHours(),
+            min: date.getUTCMinutes(),
+            s: date.getUTCSeconds(),
+          };
+        }
+        if (typeof value === "string") {
+          const m = value.match(
+            /(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/,
+          );
+          if (m) {
+            return {
+              y: +m[1],
+              m: +m[2],
+              d: +m[3],
+              h: +(m[4] || 0),
+              min: +(m[5] || 0),
+              s: +(m[6] || 0),
+            };
+          }
+        }
+        return null;
+      }
+
+      function formatDateTime(value) {
+        const p = parseDateParts(value);
+        if (!p) return String(value == null ? "" : value);
+        const pad = (n) => String(n).padStart(2, "0");
+        return `${p.y}-${pad(p.m)}-${pad(p.d)} ${pad(p.h)}:${pad(p.min)}:${pad(p.s)}`;
+      }
+
+      function formatWeight(weight, unit) {
+        const n = Number(weight);
+        const u = unit || "kg";
+        if (
+          isNaN(n) ||
+          weight === "" ||
+          weight === null ||
+          weight === undefined
+        ) {
+          return weight ? `${weight} ${u}` : "";
+        }
+        return `${n.toFixed(4)} ${u}`;
+      }
+
+      function formatSize(l, w, h, unit) {
+        const nums = [l, w, h].map((v) => Number(v));
+        if (nums.some((n) => isNaN(n))) return "";
+        const u = unit || "cm";
+        return `${nums[0].toFixed(2)}×${nums[1].toFixed(2)}×${nums[2].toFixed(2)} ${u}`;
+      }
+
+      function mapClaimType(processVal) {
+        const s = String(processVal == null ? "" : processVal).trim();
+        if (!s) return "";
+        if (s.includes("途中丢件")) return "Lost in Transit";
+        if (s.includes("损坏")) return "Package Damaged";
+        if (s.includes("到达丢件"))
+          return "Status Shows Delivered but not Recieved";
+        return "";
+      }
+
+      function getField(row, name) {
+        if (!row) return "";
+        const keys = Object.keys(row);
+        const key = keys.find((k) => k.trim() === name);
+        return key ? row[key] : "";
+      }
+
+      function downloadBlob(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        }, 1000);
+      }
+
+      /* =========================================================
+   Excel 读取
+   ========================================================= */
+      async function loadWorkbookFromFile(file) {
+        const buffer = await file.arrayBuffer();
+        const wb = new ExcelJS.Workbook();
+        await wb.xlsx.load(buffer);
+        return wb;
+      }
+
+      /**
+       * 将工作表转为对象数组。
+       * requiredHeaders 用于定位表头行。
+       */
+      function sheetToRows(sheet, requiredHeaders) {
+        let headerRowNumber = -1;
+        let headerCells = {};
+        const maxScan = Math.min(sheet.rowCount || 1, 20);
+
+        for (let r = 1; r <= maxScan; r++) {
+          const row = sheet.getRow(r);
+          const map = {};
+          row.eachCell({ includeEmpty: false }, (cell, colNumber) => {
+            const text = String(cellValue(cell)).trim();
+            if (text) map[text] = colNumber;
+          });
+
+          const headerKeys = Object.keys(map).map((k) => k.trim());
+          let found = 0;
+          for (const h of requiredHeaders) {
+            if (headerKeys.includes(h)) found++;
+          }
+
+          if (found >= Math.min(requiredHeaders.length, 2)) {
+            headerRowNumber = r;
+            headerCells = map;
+            break;
+          }
+        }
+
+        if (headerRowNumber === -1) {
+          // 回退：第 1 行
+          headerRowNumber = 1;
+          const row = sheet.getRow(1);
+          row.eachCell({ includeEmpty: false }, (cell, colNumber) => {
+            const text = String(cellValue(cell)).trim();
+            if (text) headerCells[text] = colNumber;
+          });
+        }
+
+        const rows = [];
+        const totalRows = sheet.rowCount || 0;
+        for (let r = headerRowNumber + 1; r <= totalRows; r++) {
+          const row = sheet.getRow(r);
+          const obj = {};
+          let hasValue = false;
+
+          for (const [header, col] of Object.entries(headerCells)) {
+            const val = cellValue(row.getCell(col));
+            obj[header] = val;
+            if (val !== "" && val !== null && val !== undefined)
+              hasValue = true;
+          }
+
+          if (hasValue) {
+            obj.__rowNumber = r;
+            rows.push(obj);
+          }
+        }
+
+        return { headerRowNumber, headers: Object.keys(headerCells), rows };
+      }
+
+      async function loadTable(file, preferredSheetName, requiredHeaders) {
+        const wb = await loadWorkbookFromFile(file);
+        let sheet = null;
+        if (preferredSheetName) {
+          sheet = wb.getWorksheet(preferredSheetName) || null;
+        }
+        if (!sheet) sheet = wb.worksheets[0];
+        if (!sheet) throw new Error("工作簿中没有工作表");
+        return sheetToRows(sheet, requiredHeaders);
+      }
+
+      /* =========================================================
+   模板写入
+   ========================================================= */
+      function isFormulaCell(cell) {
+        if (!cell) return false;
+        const v = cell.value;
+        return !!(v && typeof v === "object" && (v.formula || v.sharedFormula));
+      }
+
+      function clearCellIfNotFormula(sheet, address) {
+        const cell = sheet.getCell(address);
+        if (isFormulaCell(cell)) return;
+        cell.value = null;
+      }
+
+      function setCellIfNotFormula(sheet, address, value) {
+        const cell = sheet.getCell(address);
+        if (isFormulaCell(cell)) return;
+        cell.value = value === undefined || value === null ? "" : value;
+      }
+
+      /**
+       * 填充模板。
+       * data 包含：claimType, orderNo, tracking, shipperName, receiverName,
+       * address, receiverPhone, productName, qty, unitPrice, weight,
+       * sizeDimension, sku, createdDateStr
+       */
+      async function fillTemplate(templateBuffer, data) {
+        const wb = new ExcelJS.Workbook();
+        await wb.xlsx.load(templateBuffer.slice(0));
+
+        const claimSheet = wb.getWorksheet("Claim File");
+        if (!claimSheet) throw new Error("模板缺少 Claim File 工作表");
+
+        // 清空模板示例值（非公式单元格）
+        const clearAddresses = [
+          "C10",
+          "C12",
+          "C14",
+          "C16",
+          "C20",
+          "C22",
+          "C26",
+          "C28",
+          "C30",
+          "C34",
+          "C36",
+          "C39",
+          "C68",
+          "C69",
+          "C70",
+          "C71",
+          "C72",
+          "C73",
+          "C74",
+          "C75",
+          "C76",
+          "C77",
+        ];
+        for (const addr of clearAddresses)
+          clearCellIfNotFormula(claimSheet, addr);
+
+        // 清空产品行 43-61 的品名/数量/单价（I 列公式保留）
+        for (let r = 43; r <= 61; r++) {
+          clearCellIfNotFormula(claimSheet, `B${r}`);
+          clearCellIfNotFormula(claimSheet, `D${r}`);
+          clearCellIfNotFormula(claimSheet, `G${r}`);
+        }
+
+        // 填 Shipment Information
+        setCellIfNotFormula(claimSheet, "C10", data.claimType);
+        setCellIfNotFormula(claimSheet, "C12", data.orderNo);
+        setCellIfNotFormula(claimSheet, "C14", "FedEX");
+        setCellIfNotFormula(claimSheet, "C16", data.tracking);
+        setCellIfNotFormula(claimSheet, "C20", data.shipperName);
+        setCellIfNotFormula(claimSheet, "C28", data.receiverName);
+        setCellIfNotFormula(claimSheet, "C30", data.address);
+        setCellIfNotFormula(claimSheet, "C34", data.receiverPhone);
+        setCellIfNotFormula(claimSheet, "C36", "No");
+
+        // 填 Order Information 第一行产品
+        setCellIfNotFormula(claimSheet, "B43", data.productName);
+        setCellIfNotFormula(claimSheet, "D43", data.qty);
+        setCellIfNotFormula(claimSheet, "G43", data.unitPrice);
+
+        // 填 Product Description
+        setCellIfNotFormula(claimSheet, "C70", data.weight);
+        setCellIfNotFormula(claimSheet, "C72", data.sizeDimension);
+        setCellIfNotFormula(claimSheet, "C73", data.sku);
+
+        // Invoice Template：只改第 3、4 行日期（K3/K4），其他公式保留
+        const invoiceSheet = wb.getWorksheet("Invoice Template");
+        if (invoiceSheet) {
+          setCellIfNotFormula(invoiceSheet, "K3", data.createdDateStr);
+          setCellIfNotFormula(invoiceSheet, "K4", data.createdDateStr);
+        }
+
+        // 让 Excel 打开时重算公式
+        wb.calcProperties.fullCalcOnLoad = true;
+
+        return await wb.xlsx.writeBuffer();
+      }
+
+      /* =========================================================
+   页面渲染
+   ========================================================= */
+      function renderClaimRows() {
+        const wrap = $("claimTableWrap");
+        const badge = $("rowCountBadge");
+
+        if (!claimRows.length) {
+          wrap.innerHTML = '<div class="empty">没有解析到有效数据行。</div>';
+          badge.textContent = "0 行";
+          return;
+        }
+
+        badge.textContent = `${claimRows.length} 行`;
+
+        let html = `
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>系统单号</th>
+          <th>平台单号</th>
+          <th>跟踪号</th>
+          <th>处理</th>
+          <th>物流商（仅用于文件名）</th>
+          <th>状态</th>
+        </tr>
+      </thead>
+      <tbody>
+  `;
+
+        claimRows.forEach((row, idx) => {
+          const sysNo = escapeHtml(getField(row, "系统单号"));
+          const platformNo = escapeHtml(getField(row, "平台单号"));
+          const tracking = escapeHtml(getField(row, "跟踪号"));
+          const processVal = escapeHtml(getField(row, "处理"));
+
+          html += `
+      <tr>
+        <td>${idx + 1}</td>
+        <td>${sysNo}</td>
+        <td>${platformNo}</td>
+        <td>${tracking}</td>
+        <td>${processVal}</td>
+        <td>
+          <input class="carrier-input" data-index="${idx}" type="text" placeholder="例如 USPS / UPS / FedEX">
+        </td>
+        <td class="row-status" data-index="${idx}">待处理</td>
+      </tr>
+    `;
+        });
+
+        html += "</tbody></table>";
+        wrap.innerHTML = html;
+      }
+
+      function setRowStatus(idx, text, type = "info") {
+        const el = document.querySelector(`.row-status[data-index="${idx}"]`);
+        if (!el) return;
+        el.textContent = text;
+        el.className = `row-status ${type}`;
+      }
+
+      /* =========================================================
+   解析索赔数据
+   ========================================================= */
+      async function parseClaimData() {
+        const file = fileInputs.claim.files[0];
+        if (!file) {
+          alert("请先上传索赔数据文件。");
+          return;
+        }
+
+        $("parseBtn").disabled = true;
+        $("generateBtn").disabled = true;
+        log("开始解析索赔数据...");
+
+        try {
+          const table = await loadTable(file, null, [
+            "系统单号",
+            "跟踪号",
+            "处理",
+          ]);
+          claimRows = table.rows;
+          parseDone = true;
+          renderClaimRows();
+          log(`解析完成，共 ${claimRows.length} 行。请逐行填写物流商后生成。`);
+
+          if (claimRows.length > 0) {
+            $("generateBtn").disabled = false;
+          }
+        } catch (e) {
+          console.error(e);
+          log(`解析失败：${e.message}`, "error");
+          alert(`解析失败：${e.message}`);
+        } finally {
+          $("parseBtn").disabled = false;
+        }
+      }
+
+      /* =========================================================
+   生成文件
+   ========================================================= */
+      async function generateFiles() {
+        const orderFile = fileInputs.order.files[0];
+        const productFile = fileInputs.product.files[0];
+        const receiverFile = fileInputs.receiver.files[0];
+        const templateFile = fileInputs.template.files[0];
+
+        if (!orderFile) {
+          alert("请上传订单信息文件。");
+          return;
+        }
+        if (!productFile) {
+          alert("请上传产品信息文件。");
+          return;
+        }
+        if (!receiverFile) {
+          alert("请上传收货信息文件。");
+          return;
+        }
+        if (!templateFile) {
+          alert("请上传索赔文件模板。");
+          return;
+        }
+        if (!parseDone || !claimRows.length) {
+          alert("请先解析索赔数据。");
+          return;
+        }
+
+        $("generateBtn").disabled = true;
+        log("开始读取关联表...");
+
+        try {
+          // 读取关联表
+          const orderTable = await loadTable(orderFile, null, [
+            "系统单号",
+            "商品金额",
+            "SKU",
+          ]);
+          const productTable = await loadTable(productFile, "产品", [
+            "*SKU",
+            "品名",
+          ]);
+          const receiverTable = await loadTable(receiverFile, null, [
+            "系统单号",
+            "收件人",
+          ]);
+          const templateBuffer = await templateFile.arrayBuffer();
+
+          log(
+            `订单信息 ${orderTable.rows.length} 行，产品信息 ${productTable.rows.length} 行，收货信息 ${receiverTable.rows.length} 行。`,
+          );
+
+          // 构建 Map
+          const orderMap = new Map();
+          for (const r of orderTable.rows) {
+            const sys = String(getField(r, "系统单号")).trim();
+            if (sys && !orderMap.has(sys)) orderMap.set(sys, r);
+          }
+
+          const productMap = new Map();
+          for (const r of productTable.rows) {
+            let sku = String(getField(r, "*SKU")).trim();
+            if (!sku) sku = String(getField(r, "SKU")).trim();
+            if (sku && !productMap.has(sku)) productMap.set(sku, r);
+          }
+
+          const receiverMap = new Map();
+          for (const r of receiverTable.rows) {
+            const sys = String(getField(r, "系统单号")).trim();
+            if (sys && !receiverMap.has(sys)) receiverMap.set(sys, r);
+          }
+
+          const zip = new JSZip();
+          const usedTracking = new Set();
+          const todayCompact = getTodayCompact();
+          let successCount = 0;
+
+          for (let i = 0; i < claimRows.length; i++) {
+            const row = claimRows[i];
+            setRowStatus(i, "处理中...", "info");
+
+            const systemNo = String(getField(row, "系统单号")).trim();
+            const tracking = String(getField(row, "跟踪号")).trim();
+            const processVal = String(getField(row, "处理")).trim();
+            const carrierInputEl = document.querySelector(
+              `.carrier-input[data-index="${i}"]`,
+            );
+            const userCarrier = carrierInputEl
+              ? carrierInputEl.value.trim()
+              : "";
+
+            // 基础校验
+            if (!systemNo) {
+              setRowStatus(i, "系统单号为空，跳过", "warn");
+              log(`第 ${i + 1} 行：系统单号为空，跳过`, "warn");
+              continue;
+            }
+            if (!tracking) {
+              setRowStatus(i, "跟踪号为空，跳过", "warn");
+              log(`第 ${i + 1} 行：跟踪号为空，跳过`, "warn");
+              continue;
+            }
+            if (!userCarrier) {
+              setRowStatus(i, "未填写物流商，跳过", "warn");
+              log(`第 ${i + 1} 行：未填写物流商，跳过`, "warn");
+              continue;
+            }
+            if (usedTracking.has(tracking)) {
+              setRowStatus(i, "跟踪号重复，跳过", "warn");
+              log(`第 ${i + 1} 行：跟踪号 ${tracking} 重复，跳过`, "warn");
+              continue;
+            }
+
+            // Claim Type
+            const claimType = mapClaimType(processVal);
+            if (!claimType) {
+              setRowStatus(i, `处理值“${processVal}”无法映射，跳过`, "warn");
+              log(
+                `第 ${i + 1} 行：处理值“${processVal}”无法映射，跳过`,
+                "warn",
+              );
+              continue;
+            }
+
+            // 匹配订单信息
+            const orderRow = orderMap.get(systemNo);
+            if (!orderRow) {
+              setRowStatus(
+                i,
+                `订单信息未匹配系统单号 ${systemNo}，跳过`,
+                "warn",
+              );
+              log(
+                `第 ${i + 1} 行：订单信息未匹配系统单号 ${systemNo}，跳过`,
+                "warn",
+              );
+              continue;
+            }
+
+            // 匹配收货信息
+            const receiverRow = receiverMap.get(systemNo);
+            if (!receiverRow) {
+              setRowStatus(
+                i,
+                `收货信息未匹配系统单号 ${systemNo}，跳过`,
+                "warn",
+              );
+              log(
+                `第 ${i + 1} 行：收货信息未匹配系统单号 ${systemNo}，跳过`,
+                "warn",
+              );
+              continue;
+            }
+
+            // 订单 SKU -> 产品信息
+            const orderSku = String(getField(orderRow, "SKU")).trim();
+            const productRow = productMap.get(orderSku);
+            if (!productRow) {
+              setRowStatus(i, `产品信息未匹配 SKU ${orderSku}，跳过`, "warn");
+              log(
+                `第 ${i + 1} 行：产品信息未匹配 SKU ${orderSku}，跳过`,
+                "warn",
+              );
+              continue;
+            }
+
+            // 组装值
+            const orderNo = String(getField(row, "平台单号")).trim();
+            const shipperName = String(getField(row, "物流商")).trim();
+
+            const receiverName = String(getField(receiverRow, "收件人")).trim();
+            const receiverPhone = String(getField(receiverRow, "电话")).trim();
+            const receiverZip = String(getField(receiverRow, "邮编")).trim();
+            const receiverAddr = String(
+              getField(receiverRow, "收货地址"),
+            ).trim();
+            const address = [receiverZip, receiverAddr]
+              .filter(Boolean)
+              .join(" ");
+
+            const productName = String(getField(productRow, "品名")).trim();
+            const qty = getField(row, "数量");
+            const unitPrice = getField(orderRow, "商品金额");
+
+            const weight = formatWeight(
+              getField(productRow, "单品毛重"),
+              String(getField(productRow, "单品毛重单位") || "kg").trim(),
+            );
+
+            let sizeL = getField(productRow, "包装规格长");
+            let sizeW = getField(productRow, "包装规格宽");
+            let sizeH = getField(productRow, "包装规格高");
+            let sizeUnit = String(
+              getField(productRow, "包装规格单位") || "cm",
+            ).trim();
+
+            if (!sizeL || !sizeW || !sizeH) {
+              sizeL = getField(orderRow, "包裹尺寸长(cm)");
+              sizeW = getField(orderRow, "包裹尺寸宽(cm)");
+              sizeH = getField(orderRow, "包裹尺寸高(cm)");
+              sizeUnit = "cm";
+            }
+
+            const sizeDimension = formatSize(sizeL, sizeW, sizeH, sizeUnit);
+            const createdDateStr = formatDateTime(getField(row, "创建时间"));
+
+            const fileName = `${cleanFileName(tracking)}_${cleanFileName(userCarrier)}_途中丢件破损物流索赔表_${todayCompact}.xlsx`;
+
+            try {
+              const buffer = await fillTemplate(templateBuffer, {
+                claimType,
+                orderNo,
+                tracking,
+                shipperName,
+                receiverName,
+                address,
+                receiverPhone,
+                productName,
+                qty,
+                unitPrice,
+                weight,
+                sizeDimension,
+                sku: orderSku,
+                createdDateStr,
+              });
+
+              zip.file(fileName, buffer);
+              usedTracking.add(tracking);
+              successCount++;
+              setRowStatus(i, "已生成", "ok");
+              log(`第 ${i + 1} 行：生成 ${fileName}`);
+            } catch (e) {
+              console.error(e);
+              setRowStatus(i, `生成失败：${e.message}`, "error");
+              log(`第 ${i + 1} 行：生成失败 ${e.message}`, "error");
+            }
+          }
+
+          if (successCount === 0) {
+            alert("没有生成任何文件，请查看运行日志和行状态。");
+            log("没有生成任何文件。", "warn");
+            return;
+          }
+
+          log(`共生成 ${successCount} 个文件，正在打包 ZIP...`);
+          const blob = await zip.generateAsync({ type: "blob" });
+          downloadBlob(blob, `索赔文件_${todayCompact}.zip`);
+          log("ZIP 已下载。");
+        } catch (e) {
+          console.error(e);
+          log(`生成过程出错：${e.message}`, "error");
+          alert(`生成过程出错：${e.message}`);
+        } finally {
+          $("generateBtn").disabled = false;
+        }
+      }
+
+      /* =========================================================
+   事件绑定
+   ========================================================= */
+      $("parseBtn").addEventListener("click", parseClaimData);
+      $("generateBtn").addEventListener("click", generateFiles);
+      $("clearLogBtn").addEventListener("click", () => {
+        $("log").textContent = "等待操作...";
+      });
+
+      // 文件变更时重置解析状态
+      fileInputs.claim.addEventListener("change", () => {
+        parseDone = false;
+        claimRows = [];
+        $("generateBtn").disabled = true;
+        $("claimTableWrap").innerHTML =
+          '<div class="empty">索赔数据已变更，请重新点击“解析索赔数据并预览”。</div>';
+        $("rowCountBadge").textContent = "0 行";
+      });
+    </script>
+  </body>
+</html>

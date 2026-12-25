@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Track123 导入 / 查询工具（预览核验版）</title>
+    <title>Track123 导入 / 查询工具（支持 xlsx / csv 预览核验）</title>
     <style>
       :root {
         --bg: #f5f7fa;
@@ -105,10 +105,6 @@
       .btn-warn {
         background: #fef3c7;
         color: #92400e;
-      }
-      .btn-danger-ghost {
-        background: #fee2e2;
-        color: #991b1b;
       }
       .hint {
         font-size: 0.82rem;
@@ -255,28 +251,23 @@
     <div class="container">
       <h1>Track123 导入 / 查询工具</h1>
       <div class="sub">
-        先生成预览并核验快递简码 → 确认后再执行导入/查询 → 支持导出
+        支持 xlsx / csv 文件 · 自动生成预览核验 · 确认后执行导入或查询
       </div>
 
       <div class="warn">
         <strong>输入格式：</strong>
-        每行 <code>快递简码,快递单号</code>（如
-        <code>fedex,552914472930</code>）；也可只粘贴一列
-        <code>快递单号</code>，系统会尝试自动识别。<br />
+        每行 <code>快递简码,快递单号</code>；也可只粘贴一列
+        <code>快递单号</code> 自动识别。<br />
         <strong>自动识别规则：</strong>
         渠道 <code>DHL国际物流-EXPRESS WORLDWIDE(WPX)</code> →
         <code>dhl</code>； 前缀
         <code>GFU</code
         >→gofo-express、<code>SPX</code>→speedx、<code>SWX</code>→swiftx、<code>YWE</code>→yanwen；
         长度 22位→usps、18位→ups、12位→fedex。<br />
-        <strong>无法仅凭单号判断的物流商：</strong>DHL（需提供渠道或手动填
-        <code>dhl</code
-        >），以及其他未命中上述规则的物流商，会标记为“待确认”，请在预览表中人工确认或修改后再执行。<br />
-        <strong>Excel 提示：</strong>长数字单号请确保为文本格式；导出 CSV 用
-        Excel 打开时若出现科学计数法，请将该列设为文本格式。
+        <strong>无法仅凭单号判断：</strong>DHL（需渠道或手填
+        <code>dhl</code>）及其他未命中规则的物流商，会标记为“待确认”。
       </div>
 
-      <!-- API 设置 -->
       <div class="card">
         <div class="field">
           <label for="apiKey">Track123 API Token（Track123-Api-Secret）</label>
@@ -343,13 +334,12 @@
         </details>
       </div>
 
-      <!-- 输入与解析 -->
       <div class="card">
         <div class="field">
           <label for="trackNos">快递简码 + 快递单号（或仅单号）</label>
           <textarea
             id="trackNos"
-            placeholder="每行：快递简码,快递单号&#10;fedex,552914472930&#10;ups,1ZR06D120309055832&#10;或只粘贴单号，每行一个"
+            placeholder="每行：快递简码,快递单号&#10;fedex,552914472930&#10;ups,1ZR06D120309055832&#10;或选择 .xlsx / .csv 文件自动导入"
           ></textarea>
         </div>
 
@@ -357,12 +347,9 @@
           <input
             type="file"
             id="fileInput"
-            accept=".txt,.csv,.tsv"
+            accept=".txt,.csv,.tsv,.xlsx,.xls"
             style="font-size: 0.85rem"
           />
-          <button class="btn-ghost" id="importFileBtn" type="button">
-            读取文件追加
-          </button>
           <button class="btn-ghost" id="clearBtn" type="button">清空</button>
           <button class="btn-primary" id="parseBtn" type="button">
             ① 解析生成预览
@@ -370,12 +357,11 @@
         </div>
 
         <div class="hint">
-          说明：解析只在本地生成预览表格，不会调用 Track123
-          接口。生成后可先修改/删除行，再点下方确认执行。
+          选择文件后自动读取并生成预览；同时支持真正的 CSV/TXT 和 Excel
+          xlsx（即使后缀写成 .csv 也能识别）。
         </div>
       </div>
 
-      <!-- 预览/结果 -->
       <div class="card">
         <div
           class="row"
@@ -399,7 +385,7 @@
         </div>
 
         <div class="stat-bar" id="previewStats">
-          尚未解析。请先粘贴数据并点击“解析生成预览”。
+          尚未解析。请先粘贴数据或选择文件。
         </div>
 
         <div class="row" style="margin-bottom: 10px">
@@ -467,7 +453,6 @@
 
     <script>
       (function () {
-        // ================= 状态映射 =================
         const MAIN_STATUS_MAP = {
           INIT: "待同步",
           NO_RECORD: "无记录",
@@ -517,19 +502,17 @@
             .toUpperCase();
           if (!s) return "";
           if (s === "INIT" || s === "NO_RECORD") return "";
-
           if (s.startsWith("INFO_RECEIVED")) return "INFO_RECEIVED";
           if (s.startsWith("IN_TRANSIT")) return "IN_TRANSIT";
           if (s.startsWith("WAITING_DELIVERY")) return "WAITING_DELIVERY";
           if (s.startsWith("DELIVERED")) return "DELIVERED";
-
           if (
             s.startsWith("ABNORMAL") ||
             s.startsWith("DELIVERY_FAILED") ||
             s.startsWith("EXPIRED")
-          )
+          ) {
             return "EXCEPTION";
-
+          }
           return s;
         }
 
@@ -562,7 +545,6 @@
           return '<span class="status-wait">N/A</span>';
         }
 
-        // ================= 快递简码识别（参考截图规则） =================
         const KNOWN_CODES = [
           "fedex",
           "ups",
@@ -586,7 +568,6 @@
           const tr = cleanCell(String(tracking ?? ""));
           const trUpper = tr.toUpperCase();
 
-          // 1. 截图里的 DHL 特殊渠道
           if (ch === "DHL国际物流-EXPRESS WORLDWIDE(WPX)") {
             return {
               code: "dhl",
@@ -595,7 +576,6 @@
             };
           }
 
-          // 2. 如果传入渠道本身已能明确判断物流商，优先沿用，避免被长度规则误判（例如 DHL 12位）
           const chUpper = ch.toUpperCase();
           if (ch) {
             if (chUpper.includes("USPS"))
@@ -624,7 +604,6 @@
               };
 
             const chLower = ch.toLowerCase();
-            // 如果渠道本身就是英文快递简码/代码
             if (/^[a-z0-9._-]{2,30}$/i.test(ch)) {
               if (KNOWN_CODES.includes(chLower)) {
                 return {
@@ -641,7 +620,6 @@
             }
           }
 
-          // 3. 截图中的单号前缀 / 长度规则
           if (trUpper.startsWith("GFU"))
             return {
               code: "gofo-express",
@@ -661,7 +639,6 @@
           if (tr.length === 12)
             return { code: "fedex", source: "自动识别", note: "长度 12 位" };
 
-          // 4. 无法自动判断
           let note = "未命中自动识别规则，请手动填写";
           if (/^\d+$/.test(tr)) {
             note += "（DHL 等无法仅凭单号判断，需指定渠道或手填 dhl）";
@@ -669,7 +646,6 @@
           return { code: "", source: "待确认", note };
         }
 
-        // ================= DOM =================
         const els = {
           apiKey: document.getElementById("apiKey"),
           toggleKey: document.getElementById("toggleKey"),
@@ -679,7 +655,6 @@
           queryDelay: document.getElementById("queryDelay"),
           trackNos: document.getElementById("trackNos"),
           fileInput: document.getElementById("fileInput"),
-          importFileBtn: document.getElementById("importFileBtn"),
           clearBtn: document.getElementById("clearBtn"),
           parseBtn: document.getElementById("parseBtn"),
           previewStats: document.getElementById("previewStats"),
@@ -700,7 +675,6 @@
         let isBusy = false;
         let nextRowId = 1;
 
-        // ================= 基础工具 =================
         function escapeHtml(str) {
           if (str == null) return "";
           return String(str)
@@ -714,18 +688,45 @@
           let v = (s == null ? "" : String(s)).replace(/^\ufeff/, "").trim();
           if (v.startsWith('="') && v.endsWith('"')) v = v.slice(2, -1);
           v = v.replace(/^"(.*)"$/, "$1").trim();
-          v = v.replace(/^'(?=\d)/, ""); // 去掉 Excel 文本前缀单引号
+          v = v.replace(/^'(?=\d)/, "");
           return v;
         }
 
+        function parseCsvColumns(line) {
+          const out = [];
+          let cur = "";
+          let inQuotes = false;
+          for (let i = 0; i < line.length; i++) {
+            const ch = line[i];
+            if (ch === '"') {
+              if (inQuotes && line[i + 1] === '"') {
+                cur += '"';
+                i++;
+              } else {
+                inQuotes = !inQuotes;
+              }
+            } else if (!inQuotes && (ch === "," || ch === "\t" || ch === ";")) {
+              out.push(cleanCell(cur));
+              cur = "";
+            } else {
+              cur += ch;
+            }
+          }
+          out.push(cleanCell(cur));
+          return out;
+        }
+
         function isHeaderLine(cols) {
-          const hasCourier = cols.some((c) =>
-            /(快递简码|物流商|courier|carrier)/i.test(c),
-          );
-          const hasTrack = cols.some((c) =>
-            /(快递单号|运单号|物流单号|tracking|trackno)/i.test(c),
-          );
-          return hasCourier || hasTrack;
+          const joined = cols.join(" ").toLowerCase();
+          if (
+            /(快递简码|快递单号|物流单号|运单号|tracking_number|track_no|trackno)/i.test(
+              joined,
+            )
+          )
+            return true;
+          if (/(物流商代码|courier_code|couriercode)/i.test(joined))
+            return true;
+          return false;
         }
 
         function chunk(arr, size) {
@@ -758,44 +759,294 @@
           return s;
         }
 
+        // ================= 原生 xlsx 解压解析 =================
+        async function inflateRaw(u8) {
+          if (typeof DecompressionStream === "undefined") {
+            throw new Error(
+              "当前浏览器不支持原生解压 xlsx，请使用新版 Chrome/Edge，或将 Excel 另存为 CSV 文本格式",
+            );
+          }
+          const stream = new Blob([u8])
+            .stream()
+            .pipeThrough(new DecompressionStream("deflate-raw"));
+          const ab = await new Response(stream).arrayBuffer();
+          return new Uint8Array(ab);
+        }
+
+        async function unzipEntries(buf) {
+          const dv = new DataView(buf);
+          const u8 = new Uint8Array(buf);
+
+          let eocd = -1;
+          const min = Math.max(0, u8.length - 65557);
+          for (let i = u8.length - 22; i >= min; i--) {
+            if (dv.getUint32(i, true) === 0x06054b50) {
+              eocd = i;
+              break;
+            }
+          }
+          if (eocd < 0) throw new Error("不是有效的 xlsx/zip 文件");
+
+          const totalEntries = dv.getUint16(eocd + 10, true);
+          let offset = dv.getUint32(eocd + 16, true);
+          const entries = new Map();
+          const td = new TextDecoder("utf-8");
+
+          for (let i = 0; i < totalEntries; i++) {
+            if (dv.getUint32(offset, true) !== 0x02014b50) break;
+            const method = dv.getUint16(offset + 10, true);
+            const compSize = dv.getUint32(offset + 20, true);
+            const fnLen = dv.getUint16(offset + 28, true);
+            const extraLen = dv.getUint16(offset + 30, true);
+            const commentLen = dv.getUint16(offset + 32, true);
+            const localOffset = dv.getUint32(offset + 42, true);
+            const name = td.decode(
+              u8.subarray(offset + 46, offset + 46 + fnLen),
+            );
+            entries.set(name, { method, compSize, localOffset });
+            offset += 46 + fnLen + extraLen + commentLen;
+          }
+
+          async function readEntry(name) {
+            const e = entries.get(name);
+            if (!e) return null;
+            if (dv.getUint32(e.localOffset, true) !== 0x04034b50)
+              throw new Error("zip 本地头损坏");
+            const fnLen = dv.getUint16(e.localOffset + 26, true);
+            const extraLen = dv.getUint16(e.localOffset + 28, true);
+            const start = e.localOffset + 30 + fnLen + extraLen;
+            const comp = u8.subarray(start, start + e.compSize);
+            if (e.method === 0) return comp.slice();
+            if (e.method === 8) return await inflateRaw(comp);
+            throw new Error("不支持的压缩方式: " + e.method);
+          }
+
+          return { names: [...entries.keys()], readEntry };
+        }
+
+        async function parseXlsxBuffer(buf) {
+          const zip = await unzipEntries(buf);
+          const dec = new TextDecoder("utf-8");
+          const parser = new DOMParser();
+
+          async function readXml(name) {
+            const bytes = await zip.readEntry(name);
+            if (!bytes) return null;
+            return parser.parseFromString(dec.decode(bytes), "application/xml");
+          }
+
+          // sharedStrings
+          const sharedStrings = [];
+          const ssXml = await readXml("xl/sharedStrings.xml");
+          if (ssXml) {
+            const sis = ssXml.getElementsByTagName("si");
+            for (let i = 0; i < sis.length; i++) {
+              let txt = "";
+              const walk = (node) => {
+                for (const child of node.childNodes) {
+                  if (child.nodeType === 1) {
+                    const tag = child.tagName.toLowerCase();
+                    if (tag === "rph") continue;
+                    if (tag === "t") txt += child.textContent || "";
+                    else walk(child);
+                  }
+                }
+              };
+              walk(sis[i]);
+              sharedStrings.push(txt);
+            }
+          }
+
+          // 查找第一个工作表
+          let sheetPath = "xl/worksheets/sheet1.xml";
+          const wbXml = await readXml("xl/workbook.xml");
+          const relsXml = await readXml("xl/_rels/workbook.xml.rels");
+          if (wbXml && relsXml) {
+            const firstSheet = wbXml.getElementsByTagName("sheet")[0];
+            if (firstSheet) {
+              const rid =
+                firstSheet.getAttribute("r:id") ||
+                firstSheet.getAttributeNS(
+                  "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+                  "id",
+                ) ||
+                firstSheet.getAttribute("id");
+              if (rid) {
+                const rels = relsXml.getElementsByTagName("Relationship");
+                for (let i = 0; i < rels.length; i++) {
+                  if (rels[i].getAttribute("Id") === rid) {
+                    let target = rels[i].getAttribute("Target") || "";
+                    if (target.startsWith("/")) target = target.slice(1);
+                    else if (!target.startsWith("xl/"))
+                      target = "xl/" + target.replace(/^\.\//, "");
+                    sheetPath = target;
+                    break;
+                  }
+                }
+              }
+            }
+          }
+
+          const sheetXml =
+            (await readXml(sheetPath)) ||
+            (await readXml("xl/worksheets/sheet1.xml"));
+          if (!sheetXml) throw new Error("未找到工作表数据");
+
+          function colToIndex(ref) {
+            const m = String(ref || "").match(/^([A-Z]+)/i);
+            if (!m) return -1;
+            let idx = 0;
+            const letters = m[1].toUpperCase();
+            for (let i = 0; i < letters.length; i++)
+              idx = idx * 26 + (letters.charCodeAt(i) - 64);
+            return idx - 1;
+          }
+
+          const rowsOut = [];
+          const rowEls = sheetXml.getElementsByTagName("row");
+          for (let i = 0; i < rowEls.length; i++) {
+            const cells = rowEls[i].getElementsByTagName("c");
+            if (!cells.length) continue;
+            const arr = [];
+            let autoCol = 0;
+            for (let j = 0; j < cells.length; j++) {
+              const c = cells[j];
+              const ref = c.getAttribute("r");
+              let colIdx = ref ? colToIndex(ref) : autoCol;
+              if (colIdx < 0) colIdx = autoCol;
+              autoCol = colIdx + 1;
+
+              const t = (c.getAttribute("t") || "").toLowerCase();
+              let val = "";
+
+              if (t === "s") {
+                const vEl = c.getElementsByTagName("v")[0];
+                const idx = vEl ? parseInt(vEl.textContent, 10) : -1;
+                val =
+                  idx >= 0 && idx < sharedStrings.length
+                    ? sharedStrings[idx]
+                    : "";
+              } else if (t === "inlinestr") {
+                const tEls = c.getElementsByTagName("t");
+                val = Array.from(tEls)
+                  .map((x) => x.textContent || "")
+                  .join("");
+              } else if (t === "str") {
+                const vEl = c.getElementsByTagName("v")[0];
+                val = vEl ? vEl.textContent || "" : "";
+              } else if (t === "b") {
+                const vEl = c.getElementsByTagName("v")[0];
+                val = vEl && vEl.textContent === "1" ? "TRUE" : "FALSE";
+              } else {
+                const vEl = c.getElementsByTagName("v")[0];
+                val = vEl ? vEl.textContent || "" : "";
+              }
+
+              arr[colIdx] = cleanCell(val);
+            }
+            if (arr.some((x) => x && x.trim())) {
+              rowsOut.push(arr.map((x) => x || ""));
+            }
+          }
+
+          return rowsOut;
+        }
+
         // ================= 解析输入生成预览 =================
         function parseInputToRows(raw) {
           const lines = raw.split(/\r?\n/);
           const parsed = [];
           const seen = new Set();
 
+          let courierIdx = -1;
+          let trackIdx = -1;
+          let channelIdx = -1;
+
           for (const line of lines) {
             const trimmed = line.trim();
             if (!trimmed) continue;
 
-            // 保留渠道名称中的空格，只按 Tab / 逗号 / 分号拆列
-            const cols = trimmed
-              .split(/[\t,;]+/)
-              .map(cleanCell)
-              .filter(Boolean);
-            if (cols.length === 0) continue;
-            if (isHeaderLine(cols)) continue;
+            let cols = parseCsvColumns(trimmed);
+            while (cols.length > 1 && !cols[cols.length - 1]) cols.pop();
+            if (cols.every((c) => !c)) continue;
+
+            const joined = cols.join(" ").toLowerCase();
+            const headerCandidate =
+              /(快递简码|快递单号|物流单号|运单号|物流商|tracking_number|track_no|trackno|courier|传入渠道)/i.test(
+                joined,
+              );
+
+            if (headerCandidate && trackIdx === -1) {
+              cols.forEach((c, idx) => {
+                const lc = c.toLowerCase();
+                if (/(传入渠道|渠道|channel)/i.test(lc) && channelIdx === -1)
+                  channelIdx = idx;
+                if (
+                  /(快递简码|物流商|快递公司|courier|carrier)/i.test(lc) &&
+                  !lc.includes("渠道") &&
+                  courierIdx === -1
+                ) {
+                  courierIdx = idx;
+                }
+                if (
+                  /(快递单号|物流单号|运单号|tracking|trackno|track_no|单号)/i.test(
+                    lc,
+                  ) &&
+                  !lc.includes("渠道") &&
+                  trackIdx === -1
+                ) {
+                  trackIdx = idx;
+                }
+              });
+
+              if (isHeaderLine(cols) || courierIdx !== -1 || trackIdx !== -1)
+                continue;
+            }
 
             let channel = "";
             let trackNo = "";
+            let directCourier = "";
 
-            if (cols.length === 1) {
-              trackNo = cols[0];
+            if (trackIdx !== -1 && cols[trackIdx]) {
+              trackNo = cols[trackIdx];
+              if (courierIdx !== -1 && cols[courierIdx])
+                directCourier = cols[courierIdx];
+              if (channelIdx !== -1 && cols[channelIdx])
+                channel = cols[channelIdx];
             } else {
-              channel = cols[0];
-              trackNo = cols[1];
+              if (cols.length >= 2) {
+                directCourier = cols[0] || "";
+                trackNo = cols[1] || "";
+                channel = directCourier;
+              } else if (cols.length === 1) {
+                trackNo = cols[0] || "";
+              }
             }
 
             if (!trackNo) continue;
             if (seen.has(trackNo)) continue;
             seen.add(trackNo);
 
-            const rec = getExpressCode(channel, trackNo);
+            let rec;
+            if (courierIdx !== -1 && directCourier) {
+              const dcClean = directCourier.trim();
+              if (/^[a-z0-9._-]{2,30}$/i.test(dcClean)) {
+                rec = {
+                  code: dcClean.toLowerCase(),
+                  source: "原传入",
+                  note: "来自表格快递简码列",
+                };
+              } else {
+                rec = getExpressCode(channel || dcClean, trackNo);
+              }
+            } else {
+              rec = getExpressCode(channel || directCourier, trackNo);
+            }
 
             parsed.push({
               id: nextRowId++,
               trackNo,
-              channel,
+              channel: channel || directCourier || "",
               courierCode: rec.code,
               autoCourierCode: rec.code,
               source: rec.source,
@@ -809,10 +1060,10 @@
               lastTime: "",
             });
           }
+
           return parsed;
         }
 
-        // ================= 表格渲染 =================
         function renderTable() {
           if (rows.length === 0) {
             els.resultBody.innerHTML =
@@ -827,7 +1078,6 @@
           for (const row of rows) {
             const tr = document.createElement("tr");
             tr.dataset.id = String(row.id);
-
             tr.innerHTML = `
         <td class="mono">${escapeHtml(row.trackNo)}</td>
         <td>
@@ -845,7 +1095,6 @@
         <td data-col="note"></td>
         <td><button type="button" class="del-btn" data-role="delete">删除</button></td>
       `;
-
             frag.appendChild(tr);
           }
 
@@ -868,9 +1117,8 @@
 
           const input = tr.querySelector('input[data-role="courier"]');
           if (input) {
-            if (document.activeElement !== input) {
+            if (document.activeElement !== input)
               input.value = row.courierCode || "";
-            }
             input.classList.toggle("empty", !row.courierCode);
             input.disabled = isBusy;
           }
@@ -880,8 +1128,8 @@
             sourceCell.textContent = row.source || "—";
             let cls = "status-wait";
             if (row.source === "自动识别") cls = "status-ok";
-            if (row.source === "手动修改") cls = "status-warn";
-            if (row.source === "待确认") cls = "status-warn";
+            if (row.source === "手动修改" || row.source === "待确认")
+              cls = "status-warn";
             if (row.source === "原传入" || row.source === "原传入渠道匹配")
               cls = "";
             sourceCell.className = cls;
@@ -912,9 +1160,8 @@
           }
 
           const remarkCell = tr.querySelector('[data-col="remark"]');
-          if (remarkCell) {
+          if (remarkCell)
             remarkCell.innerHTML = renderCompare(row.remark || "N/A");
-          }
 
           const timeCell = tr.querySelector('[data-col="time"]');
           if (timeCell) {
@@ -945,7 +1192,8 @@
               val.includes("提交") ||
               val.includes("前缀") ||
               val.includes("长度") ||
-              val.includes("匹配")
+              val.includes("匹配") ||
+              val.includes("传入")
             )
               cls = "status-ok";
             noteCell.className = cls;
@@ -958,8 +1206,7 @@
 
         function updateSummary() {
           if (rows.length === 0) {
-            els.previewStats.textContent =
-              "尚未解析。请先粘贴数据并点击“解析生成预览”。";
+            els.previewStats.textContent = "尚未解析。请先粘贴数据或选择文件。";
             return;
           }
           const pending = rows.filter((r) => !r.courierCode).length;
@@ -973,7 +1220,6 @@
               : " 可点击下方按钮执行。");
         }
 
-        // 表格内编辑事件
         els.resultBody.addEventListener("input", (e) => {
           const input = e.target.closest('input[data-role="courier"]');
           if (!input) return;
@@ -1013,7 +1259,94 @@
           renderTable();
         });
 
-        // ================= 按钮事件：输入/解析 =================
+        // 读取文件：先判断二进制魔数，xlsx 走 zip 解析，否则按文本解码
+        async function readFileAsTextOrMatrix(file) {
+          const buf = await file.arrayBuffer();
+          const u8 = new Uint8Array(buf);
+
+          // xlsx / zip 签名 PK\x03\x04
+          if (
+            u8.length >= 4 &&
+            u8[0] === 0x50 &&
+            u8[1] === 0x4b &&
+            u8[2] === 0x03 &&
+            u8[3] === 0x04
+          ) {
+            const matrix = await parseXlsxBuffer(buf);
+            const text = matrix
+              .map((row) =>
+                row
+                  .map((c) => String(c ?? "").replace(/[\r\n\t]/g, " "))
+                  .join("\t"),
+              )
+              .join("\n");
+            return { kind: "xlsx", text };
+          }
+
+          // 旧版 xls 签名 D0 CF 11 E0
+          if (
+            u8.length >= 4 &&
+            u8[0] === 0xd0 &&
+            u8[1] === 0xcf &&
+            u8[2] === 0x11 &&
+            u8[3] === 0xe0
+          ) {
+            throw new Error(
+              "该文件是旧版 Excel (.xls) 格式，浏览器无法直接解析。请在 Excel 中另存为 .xlsx 或 CSV(UTF-8) 后再导入。",
+            );
+          }
+
+          let text = "";
+          try {
+            text = new TextDecoder("utf-8", { fatal: true }).decode(buf);
+          } catch (_) {
+            try {
+              text = new TextDecoder("gb18030").decode(buf);
+            } catch (__) {
+              text = new TextDecoder("utf-8").decode(buf);
+            }
+          }
+          return { kind: "text", text: text.replace(/^\ufeff/, "") };
+        }
+
+        async function loadFileAndParse(file) {
+          if (!file) {
+            alert("请先选择文件");
+            return;
+          }
+          if (isBusy) return;
+
+          try {
+            const res = await readFileAsTextOrMatrix(file);
+            const cleaned = res.text.trim();
+            if (!cleaned) {
+              alert("文件内容为空或未读取到有效数据");
+              return;
+            }
+
+            els.trackNos.value = cleaned;
+            rows = parseInputToRows(cleaned);
+            els.rawResponse.textContent = "";
+            els.rawResponse.classList.add("hidden");
+
+            if (rows.length === 0) {
+              renderTable();
+              alert(
+                "文件已读取，但没有解析到有效运单号，请检查列顺序（第一列物流商，第二列单号）",
+              );
+              return;
+            }
+
+            renderTable();
+            els.progressText.textContent = `已读取${res.kind === "xlsx" ? " Excel(xlsx)" : ""}文件：${file.name}，生成预览 ${rows.length} 行，请核验后执行。`;
+          } catch (err) {
+            alert(
+              "读取文件失败：" +
+                (err && err.message ? err.message : String(err)),
+            );
+          }
+        }
+
         els.toggleKey.addEventListener("click", () => {
           els.apiKey.type =
             els.apiKey.type === "password" ? "text" : "password";
@@ -1023,21 +1356,9 @@
           els.rawResponse.classList.toggle("hidden");
         });
 
-        els.importFileBtn.addEventListener("click", () => {
+        els.fileInput.addEventListener("change", () => {
           const file = els.fileInput.files[0];
-          if (!file) {
-            alert("请先选择 .txt / .csv / .tsv 文件");
-            return;
-          }
-          const reader = new FileReader();
-          reader.onload = (e) => {
-            const text = e.target.result;
-            const existing = els.trackNos.value.trim();
-            els.trackNos.value = existing
-              ? existing + "\n" + text.trim()
-              : text.trim();
-          };
-          reader.readAsText(file, "UTF-8");
+          if (file) loadFileAndParse(file);
         });
 
         els.clearBtn.addEventListener("click", () => {
@@ -1051,11 +1372,16 @@
           renderTable();
         });
 
-        els.parseBtn.addEventListener("click", () => {
+        els.parseBtn.addEventListener("click", async () => {
           if (isBusy) return;
-          const raw = els.trackNos.value;
+
+          let raw = els.trackNos.value;
+          if (!raw.trim() && els.fileInput.files[0]) {
+            await loadFileAndParse(els.fileInput.files[0]);
+            return;
+          }
           if (!raw.trim()) {
-            alert("请先粘贴或导入运单数据");
+            alert("请先粘贴数据或选择文件");
             return;
           }
 
@@ -1081,7 +1407,6 @@
           els.progressText.textContent = `已移除待确认行：${before - rows.length} 行，剩余 ${rows.length} 行。`;
         });
 
-        // ================= 校验与锁定 =================
         function validateBeforeExecute() {
           if (rows.length === 0) {
             alert("请先解析生成预览");
@@ -1092,8 +1417,7 @@
             alert(
               `还有 ${emptyRows.length} 行快递简码为空（待确认）。请先填写/修改，或点击“移除待确认行”。`,
             );
-            const firstId = emptyRows[0].id;
-            const tr = getRowEl(firstId);
+            const tr = getRowEl(emptyRows[0].id);
             if (tr) {
               tr.scrollIntoView({ behavior: "smooth", block: "center" });
               const inp = tr.querySelector('input[data-role="courier"]');
@@ -1109,7 +1433,6 @@
           const btns = [
             els.parseBtn,
             els.clearBtn,
-            els.importFileBtn,
             els.exportPreviewBtn,
             els.exportTemplateBtn,
             els.exportResultBtn,
@@ -1119,8 +1442,8 @@
             els.runBtn,
           ];
           btns.forEach((b) => (b.disabled = busy));
+          els.fileInput.disabled = busy;
           if (!busy) {
-            // 恢复基础可点击状态
             rows.forEach(updateRowUI);
           } else {
             els.resultBody
@@ -1129,7 +1452,6 @@
           }
         }
 
-        // ================= API 请求 =================
         async function postJson(url, apiKey, bodyObj) {
           const resp = await fetch(url, {
             method: "POST",
@@ -1279,7 +1601,6 @@
           };
         }
 
-        // ================= 执行：导入 / 查询 =================
         async function executeImport(apiKey, importUrl) {
           let okCount = 0;
           let failCount = 0;
@@ -1500,7 +1821,6 @@
         els.queryOnlyBtn.addEventListener("click", () => runAction("query"));
         els.runBtn.addEventListener("click", () => runAction("both"));
 
-        // ================= CSV 导出 =================
         function csvEscape(v) {
           const s = v == null ? "" : String(v);
           return `"${s.replace(/"/g, '""')}"`;

@@ -1,6 +1,15 @@
 /* 自动生成，请勿手改。由 scripts/gen-changelog.mjs 输出 */
 window.CHANGELOG_DATA = [
   {
+    "date": "2026-12-25",
+    "items": [
+      {
+        "type": "perf",
+        "text": "track123文件导入优化 新增索赔文件生成"
+      }
+    ]
+  },
+  {
     "date": "2026-12-23",
     "items": [
       {
