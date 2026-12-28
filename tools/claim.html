@@ -158,7 +158,7 @@
         font-family: Consolas, Monaco, monospace;
         font-size: 12px;
         line-height: 1.7;
-        max-height: 220px;
+        max-height: 260px;
         overflow-y: auto;
         white-space: pre-wrap;
       }
@@ -224,7 +224,7 @@
           <button class="btn-secondary" id="clearLogBtn">清空日志</button>
         </div>
         <div class="note">
-          提示：物流商由用户逐行填写，只用于文件名；Carrier 固定填
+          物流商由用户逐行填写，只用于文件名；Carrier 固定填
           FedEX；图片需生成后手动贴。
         </div>
       </div>
@@ -256,7 +256,7 @@
         template: document.getElementById("templateFile"),
       };
 
-      let claimRows = []; // 索赔数据行对象数组
+      let claimRows = [];
       let parseDone = false;
 
       const $ = (id) => document.getElementById(id);
@@ -294,7 +294,22 @@
         return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
       }
 
-      /** 取单元格展示值（兼容公式、富文本、超链接、日期） */
+      function normalizeHeader(s) {
+        return String(s == null ? "" : s)
+          .replace(/[\s\r\n\t_]+/g, "")
+          .trim();
+      }
+
+      function normalizeId(value) {
+        if (value === null || value === undefined) return "";
+        let s = String(value).trim();
+        s = s.replace(/^'+/, "");
+        s = s.replace(/[,\s]/g, "");
+        if (/^\d+\.0+$/.test(s)) s = s.replace(/\.0+$/, "");
+        return s;
+      }
+
+      /** 取单元格展示值 */
       function cellValue(cell) {
         if (!cell) return "";
         const v = cell.value;
@@ -313,7 +328,21 @@
         return v;
       }
 
-      /** 解析日期为年月日时分秒（尽量不受时区影响） */
+      /** 取单元格文本（优先 cell.text，避免 18 位单号精度丢失） */
+      function cellText(cell) {
+        if (!cell) return "";
+        const rawText = cell.text;
+        if (
+          rawText !== undefined &&
+          rawText !== null &&
+          String(rawText).trim() !== ""
+        ) {
+          return normalizeId(rawText);
+        }
+        return normalizeId(cellValue(cell));
+      }
+
+      /** 解析日期 */
       function parseDateParts(value) {
         if (value instanceof Date) {
           return {
@@ -326,7 +355,6 @@
           };
         }
         if (typeof value === "number") {
-          // Excel 序列日期
           const date = new Date(Math.round((value - 25569) * 86400 * 1000));
           return {
             y: date.getUTCFullYear(),
@@ -355,11 +383,11 @@
         return null;
       }
 
-      function formatDateTime(value) {
+      function formatDateOnly(value) {
         const p = parseDateParts(value);
         if (!p) return String(value == null ? "" : value);
         const pad = (n) => String(n).padStart(2, "0");
-        return `${p.y}-${pad(p.m)}-${pad(p.d)} ${pad(p.h)}:${pad(p.min)}:${pad(p.s)}`;
+        return `${p.y}/${pad(p.m)}/${pad(p.d)}`;
       }
 
       function formatWeight(weight, unit) {
@@ -387,17 +415,57 @@
         const s = String(processVal == null ? "" : processVal).trim();
         if (!s) return "";
         if (s.includes("途中丢件")) return "Lost in Transit";
-        if (s.includes("损坏")) return "Package Damaged";
+        if (s.includes("损坏") || s.includes("受损")) return "Package Damaged";
         if (s.includes("到达丢件"))
           return "Status Shows Delivered but not Recieved";
         return "";
       }
 
-      function getField(row, name) {
+      function getField(row, names) {
         if (!row) return "";
-        const keys = Object.keys(row);
-        const key = keys.find((k) => k.trim() === name);
-        return key ? row[key] : "";
+        const arr = Array.isArray(names) ? names : [names];
+        const keys = Object.keys(row).filter((k) => !k.startsWith("__"));
+
+        for (const name of arr) {
+          const target = normalizeHeader(name);
+          let key = keys.find((k) => normalizeHeader(k) === target);
+          if (!key) key = keys.find((k) => normalizeHeader(k).includes(target));
+          if (key) return row[key];
+        }
+        return "";
+      }
+
+      function getFieldFuzzy(
+        row,
+        exactNames,
+        includeKeywords,
+        excludeKeywords = [],
+      ) {
+        if (!row) return "";
+        const keys = Object.keys(row).filter((k) => !k.startsWith("__"));
+        const normKeys = keys.map((k) => ({
+          raw: k,
+          norm: normalizeHeader(k),
+        }));
+
+        for (const name of exactNames) {
+          const t = normalizeHeader(name);
+          const hit = normKeys.find((x) => x.norm === t);
+          if (hit) return row[hit.raw];
+        }
+
+        for (const kw of includeKeywords) {
+          const t = normalizeHeader(kw);
+          const hit = normKeys.find((x) => {
+            const n = x.norm;
+            if (!n.includes(t)) return false;
+            return !excludeKeywords.some((ex) =>
+              n.includes(normalizeHeader(ex)),
+            );
+          });
+          if (hit) return row[hit.raw];
+        }
+        return "";
       }
 
       function downloadBlob(blob, filename) {
@@ -423,10 +491,6 @@
         return wb;
       }
 
-      /**
-       * 将工作表转为对象数组。
-       * requiredHeaders 用于定位表头行。
-       */
       function sheetToRows(sheet, requiredHeaders) {
         let headerRowNumber = -1;
         let headerCells = {};
@@ -436,14 +500,16 @@
           const row = sheet.getRow(r);
           const map = {};
           row.eachCell({ includeEmpty: false }, (cell, colNumber) => {
-            const text = String(cellValue(cell)).trim();
+            const text = normalizeHeader(cellValue(cell));
             if (text) map[text] = colNumber;
           });
 
-          const headerKeys = Object.keys(map).map((k) => k.trim());
+          const headerKeys = Object.keys(map);
           let found = 0;
           for (const h of requiredHeaders) {
-            if (headerKeys.includes(h)) found++;
+            const target = normalizeHeader(h);
+            if (headerKeys.some((k) => k === target || k.includes(target)))
+              found++;
           }
 
           if (found >= Math.min(requiredHeaders.length, 2)) {
@@ -454,11 +520,10 @@
         }
 
         if (headerRowNumber === -1) {
-          // 回退：第 1 行
           headerRowNumber = 1;
           const row = sheet.getRow(1);
           row.eachCell({ includeEmpty: false }, (cell, colNumber) => {
-            const text = String(cellValue(cell)).trim();
+            const text = normalizeHeader(cellValue(cell));
             if (text) headerCells[text] = colNumber;
           });
         }
@@ -471,8 +536,10 @@
           let hasValue = false;
 
           for (const [header, col] of Object.entries(headerCells)) {
-            const val = cellValue(row.getCell(col));
+            const cell = row.getCell(col);
+            const val = cellValue(cell);
             obj[header] = val;
+            obj[`__text__${header}`] = cellText(cell);
             if (val !== "" && val !== null && val !== undefined)
               hasValue = true;
           }
@@ -488,17 +555,38 @@
 
       async function loadTable(file, preferredSheetName, requiredHeaders) {
         const wb = await loadWorkbookFromFile(file);
-        let sheet = null;
+        const sheets = [];
+
         if (preferredSheetName) {
-          sheet = wb.getWorksheet(preferredSheetName) || null;
+          const s = wb.getWorksheet(preferredSheetName);
+          if (s) sheets.push(s);
         }
-        if (!sheet) sheet = wb.worksheets[0];
-        if (!sheet) throw new Error("工作簿中没有工作表");
-        return sheetToRows(sheet, requiredHeaders);
+        for (const s of wb.worksheets) {
+          if (!sheets.includes(s)) sheets.push(s);
+        }
+
+        let best = null;
+        for (const sheet of sheets) {
+          const result = sheetToRows(sheet, requiredHeaders);
+          if (!best || result.rows.length > best.rows.length) {
+            best = result;
+          }
+          const headersNorm = result.headers.map(normalizeHeader);
+          const hit = requiredHeaders.filter((h) => {
+            const t = normalizeHeader(h);
+            return headersNorm.some((k) => k === t || k.includes(t));
+          }).length;
+          if (hit >= requiredHeaders.length && result.rows.length > 0) {
+            return result;
+          }
+        }
+
+        if (!best) throw new Error("工作簿中没有工作表");
+        return best;
       }
 
       /* =========================================================
-   模板写入
+   模板写入（含合并单元格处理）
    ========================================================= */
       function isFormulaCell(cell) {
         if (!cell) return false;
@@ -506,24 +594,30 @@
         return !!(v && typeof v === "object" && (v.formula || v.sharedFormula));
       }
 
+      function getWritableCell(sheet, address) {
+        let cell = sheet.getCell(address);
+        if (
+          cell.isMerged &&
+          cell.master &&
+          cell.master.address !== cell.address
+        ) {
+          cell = cell.master;
+        }
+        return cell;
+      }
+
       function clearCellIfNotFormula(sheet, address) {
-        const cell = sheet.getCell(address);
+        const cell = getWritableCell(sheet, address);
         if (isFormulaCell(cell)) return;
         cell.value = null;
       }
 
       function setCellIfNotFormula(sheet, address, value) {
-        const cell = sheet.getCell(address);
+        const cell = getWritableCell(sheet, address);
         if (isFormulaCell(cell)) return;
         cell.value = value === undefined || value === null ? "" : value;
       }
 
-      /**
-       * 填充模板。
-       * data 包含：claimType, orderNo, tracking, shipperName, receiverName,
-       * address, receiverPhone, productName, qty, unitPrice, weight,
-       * sizeDimension, sku, createdDateStr
-       */
       async function fillTemplate(templateBuffer, data) {
         const wb = new ExcelJS.Workbook();
         await wb.xlsx.load(templateBuffer.slice(0));
@@ -537,14 +631,19 @@
           "C12",
           "C14",
           "C16",
+          "C18",
+          "C19",
           "C20",
+          "C21",
           "C22",
+          "C23",
           "C26",
           "C28",
           "C30",
-          "C34",
-          "C36",
-          "C39",
+          "C33",
+          "C35",
+          "C37",
+          "C38",
           "C68",
           "C69",
           "C70",
@@ -559,44 +658,46 @@
         for (const addr of clearAddresses)
           clearCellIfNotFormula(claimSheet, addr);
 
-        // 清空产品行 43-61 的品名/数量/单价（I 列公式保留）
+        // 清空产品行 43-61
         for (let r = 43; r <= 61; r++) {
           clearCellIfNotFormula(claimSheet, `B${r}`);
           clearCellIfNotFormula(claimSheet, `D${r}`);
           clearCellIfNotFormula(claimSheet, `G${r}`);
         }
 
-        // 填 Shipment Information
+        // Shipment Information
         setCellIfNotFormula(claimSheet, "C10", data.claimType);
         setCellIfNotFormula(claimSheet, "C12", data.orderNo);
         setCellIfNotFormula(claimSheet, "C14", "FedEX");
         setCellIfNotFormula(claimSheet, "C16", data.tracking);
-        setCellIfNotFormula(claimSheet, "C20", data.shipperName);
+        setCellIfNotFormula(claimSheet, "C21", data.shipperName);
         setCellIfNotFormula(claimSheet, "C28", data.receiverName);
         setCellIfNotFormula(claimSheet, "C30", data.address);
-        setCellIfNotFormula(claimSheet, "C34", data.receiverPhone);
-        setCellIfNotFormula(claimSheet, "C36", "No");
+        setCellIfNotFormula(claimSheet, "C33", data.receiverPhone);
+        setCellIfNotFormula(claimSheet, "C35", "No");
 
-        // 填 Order Information 第一行产品
+        // Order Information
         setCellIfNotFormula(claimSheet, "B43", data.productName);
-        setCellIfNotFormula(claimSheet, "D43", data.qty);
-        setCellIfNotFormula(claimSheet, "G43", data.unitPrice);
+        setCellIfNotFormula(claimSheet, "D43", Number(data.qty) || data.qty);
+        setCellIfNotFormula(
+          claimSheet,
+          "G43",
+          Number(data.unitPrice) || data.unitPrice,
+        );
 
-        // 填 Product Description
+        // Product Description
         setCellIfNotFormula(claimSheet, "C70", data.weight);
         setCellIfNotFormula(claimSheet, "C72", data.sizeDimension);
         setCellIfNotFormula(claimSheet, "C73", data.sku);
 
-        // Invoice Template：只改第 3、4 行日期（K3/K4），其他公式保留
+        // Invoice Template：只改第 3、4 行的创建日期（实际在 L3 / L4）
         const invoiceSheet = wb.getWorksheet("Invoice Template");
         if (invoiceSheet) {
-          setCellIfNotFormula(invoiceSheet, "K3", data.createdDateStr);
-          setCellIfNotFormula(invoiceSheet, "K4", data.createdDateStr);
+          setCellIfNotFormula(invoiceSheet, "L3", data.createdDateStr);
+          setCellIfNotFormula(invoiceSheet, "L4", data.createdDateStr);
         }
 
-        // 让 Excel 打开时重算公式
         wb.calcProperties.fullCalcOnLoad = true;
-
         return await wb.xlsx.writeBuffer();
       }
 
@@ -632,10 +733,10 @@
   `;
 
         claimRows.forEach((row, idx) => {
-          const sysNo = escapeHtml(getField(row, "系统单号"));
-          const platformNo = escapeHtml(getField(row, "平台单号"));
-          const tracking = escapeHtml(getField(row, "跟踪号"));
-          const processVal = escapeHtml(getField(row, "处理"));
+          const sysNo = escapeHtml(getField(row, ["系统单号"]));
+          const platformNo = escapeHtml(getField(row, ["平台单号"]));
+          const tracking = escapeHtml(getField(row, ["跟踪号"]));
+          const processVal = escapeHtml(getField(row, ["处理"]));
 
           html += `
       <tr>
@@ -734,7 +835,6 @@
         log("开始读取关联表...");
 
         try {
-          // 读取关联表
           const orderTable = await loadTable(orderFile, null, [
             "系统单号",
             "商品金额",
@@ -754,23 +854,37 @@
             `订单信息 ${orderTable.rows.length} 行，产品信息 ${productTable.rows.length} 行，收货信息 ${receiverTable.rows.length} 行。`,
           );
 
-          // 构建 Map
+          // 订单信息 Map：系统单号 -> 行
           const orderMap = new Map();
           for (const r of orderTable.rows) {
-            const sys = String(getField(r, "系统单号")).trim();
+            const sysKey = Object.keys(r).find(
+              (k) =>
+                !k.startsWith("__") && normalizeHeader(k).includes("系统单号"),
+            );
+            const sys = sysKey
+              ? normalizeId(r[`__text__${sysKey}`] || r[sysKey])
+              : "";
             if (sys && !orderMap.has(sys)) orderMap.set(sys, r);
           }
 
+          // 产品信息 Map：SKU -> 行
           const productMap = new Map();
           for (const r of productTable.rows) {
-            let sku = String(getField(r, "*SKU")).trim();
-            if (!sku) sku = String(getField(r, "SKU")).trim();
+            let sku = String(getField(r, ["*SKU", "SKU"])).trim();
+            if (!sku) sku = String(getField(r, ["三方仓SKU"])).trim();
             if (sku && !productMap.has(sku)) productMap.set(sku, r);
           }
 
+          // 收货信息 Map：系统单号 -> 行
           const receiverMap = new Map();
           for (const r of receiverTable.rows) {
-            const sys = String(getField(r, "系统单号")).trim();
+            const sysKey = Object.keys(r).find(
+              (k) =>
+                !k.startsWith("__") && normalizeHeader(k).includes("系统单号"),
+            );
+            const sys = sysKey
+              ? normalizeId(r[`__text__${sysKey}`] || r[sysKey])
+              : "";
             if (sys && !receiverMap.has(sys)) receiverMap.set(sys, r);
           }
 
@@ -783,9 +897,15 @@
             const row = claimRows[i];
             setRowStatus(i, "处理中...", "info");
 
-            const systemNo = String(getField(row, "系统单号")).trim();
-            const tracking = String(getField(row, "跟踪号")).trim();
-            const processVal = String(getField(row, "处理")).trim();
+            const sysKey = Object.keys(row).find(
+              (k) =>
+                !k.startsWith("__") && normalizeHeader(k).includes("系统单号"),
+            );
+            const systemNo = sysKey
+              ? normalizeId(row[`__text__${sysKey}`] || row[sysKey])
+              : "";
+            const tracking = String(getField(row, ["跟踪号"])).trim();
+            const processVal = String(getField(row, ["处理"])).trim();
             const carrierInputEl = document.querySelector(
               `.carrier-input[data-index="${i}"]`,
             );
@@ -793,7 +913,6 @@
               ? carrierInputEl.value.trim()
               : "";
 
-            // 基础校验
             if (!systemNo) {
               setRowStatus(i, "系统单号为空，跳过", "warn");
               log(`第 ${i + 1} 行：系统单号为空，跳过`, "warn");
@@ -815,7 +934,6 @@
               continue;
             }
 
-            // Claim Type
             const claimType = mapClaimType(processVal);
             if (!claimType) {
               setRowStatus(i, `处理值“${processVal}”无法映射，跳过`, "warn");
@@ -826,7 +944,6 @@
               continue;
             }
 
-            // 匹配订单信息
             const orderRow = orderMap.get(systemNo);
             if (!orderRow) {
               setRowStatus(
@@ -841,7 +958,6 @@
               continue;
             }
 
-            // 匹配收货信息
             const receiverRow = receiverMap.get(systemNo);
             if (!receiverRow) {
               setRowStatus(
@@ -856,8 +972,9 @@
               continue;
             }
 
-            // 订单 SKU -> 产品信息
-            const orderSku = String(getField(orderRow, "SKU")).trim();
+            const orderSku = String(
+              getField(orderRow, ["SKU", "三方仓SKU"]),
+            ).trim();
             const productRow = productMap.get(orderSku);
             if (!productRow) {
               setRowStatus(i, `产品信息未匹配 SKU ${orderSku}，跳过`, "warn");
@@ -868,45 +985,92 @@
               continue;
             }
 
-            // 组装值
-            const orderNo = String(getField(row, "平台单号")).trim();
-            const shipperName = String(getField(row, "物流商")).trim();
+            const orderNo = String(getField(row, ["平台单号"])).trim();
+            const shipperName = String(getField(row, ["物流商"])).trim();
 
-            const receiverName = String(getField(receiverRow, "收件人")).trim();
-            const receiverPhone = String(getField(receiverRow, "电话")).trim();
-            const receiverZip = String(getField(receiverRow, "邮编")).trim();
-            const receiverAddr = String(
-              getField(receiverRow, "收货地址"),
+            // 收货信息：模糊匹配列名
+            const receiverName = String(
+              getFieldFuzzy(
+                receiverRow,
+                ["收件人", "收货人", "收件人姓名", "收货人姓名", "联系人"],
+                ["收件人", "收货人", "联系人"],
+                ["电话", "手机", "地址", "邮编", "邮箱", "税号", "公司"],
+              ),
             ).trim();
+
+            const receiverPhone = String(
+              getFieldFuzzy(
+                receiverRow,
+                [
+                  "电话",
+                  "联系电话",
+                  "手机",
+                  "手机号",
+                  "收件人电话",
+                  "电话号码",
+                ],
+                ["电话", "手机", "phone", "tel"],
+                ["发货", "传真"],
+              ),
+            ).trim();
+
+            const receiverZip = String(
+              getFieldFuzzy(
+                receiverRow,
+                ["邮编", "邮政编码", "zip", "postal code"],
+                ["邮编", "zip", "postal"],
+                [],
+              ),
+            ).trim();
+
+            const receiverAddr = String(
+              getFieldFuzzy(
+                receiverRow,
+                ["收货地址", "收件地址", "详细地址", "地址"],
+                ["收货地址", "收件地址", "详细地址", "地址"],
+                ["发货", "仓库", "邮箱", "ip"],
+              ),
+            ).trim();
+
             const address = [receiverZip, receiverAddr]
               .filter(Boolean)
               .join(" ");
 
-            const productName = String(getField(productRow, "品名")).trim();
-            const qty = getField(row, "数量");
-            const unitPrice = getField(orderRow, "商品金额");
+            if (!receiverName && !address) {
+              const dbgKeys = Object.keys(receiverRow).filter(
+                (k) => !k.startsWith("__"),
+              );
+              log(
+                `第 ${i + 1} 行调试：收货信息匹配到行 ${receiverRow.__rowNumber}，但收件人/地址为空。字段为 [${dbgKeys.join(", ")}]`,
+                "warn",
+              );
+            }
+
+            const productName = String(getField(productRow, ["品名"])).trim();
+            const qty = getField(row, ["数量"]);
+            const unitPrice = getField(orderRow, ["商品金额"]);
 
             const weight = formatWeight(
-              getField(productRow, "单品毛重"),
-              String(getField(productRow, "单品毛重单位") || "kg").trim(),
+              getField(productRow, ["单品毛重"]),
+              String(getField(productRow, ["单品毛重单位"]) || "kg").trim(),
             );
 
-            let sizeL = getField(productRow, "包装规格长");
-            let sizeW = getField(productRow, "包装规格宽");
-            let sizeH = getField(productRow, "包装规格高");
+            let sizeL = getField(productRow, ["包装规格长"]);
+            let sizeW = getField(productRow, ["包装规格宽"]);
+            let sizeH = getField(productRow, ["包装规格高"]);
             let sizeUnit = String(
-              getField(productRow, "包装规格单位") || "cm",
+              getField(productRow, ["包装规格单位"]) || "cm",
             ).trim();
 
             if (!sizeL || !sizeW || !sizeH) {
-              sizeL = getField(orderRow, "包裹尺寸长(cm)");
-              sizeW = getField(orderRow, "包裹尺寸宽(cm)");
-              sizeH = getField(orderRow, "包裹尺寸高(cm)");
+              sizeL = getField(orderRow, ["包裹尺寸长(cm)", "包裹尺寸长"]);
+              sizeW = getField(orderRow, ["包裹尺寸宽(cm)", "包裹尺寸宽"]);
+              sizeH = getField(orderRow, ["包裹尺寸高(cm)", "包裹尺寸高"]);
               sizeUnit = "cm";
             }
 
             const sizeDimension = formatSize(sizeL, sizeW, sizeH, sizeUnit);
-            const createdDateStr = formatDateTime(getField(row, "创建时间"));
+            const createdDateStr = formatDateOnly(getField(row, ["创建时间"]));
 
             const fileName = `${cleanFileName(tracking)}_${cleanFileName(userCarrier)}_途中丢件破损物流索赔表_${todayCompact}.xlsx`;
 
@@ -968,7 +1132,6 @@
         $("log").textContent = "等待操作...";
       });
 
-      // 文件变更时重置解析状态
       fileInputs.claim.addEventListener("change", () => {
         parseDone = false;
         claimRows = [];
