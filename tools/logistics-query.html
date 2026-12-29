@@ -1598,15 +1598,22 @@
             id: "logistics-final",
             name: "第二步：物流查询收尾",
             description:
-              "处理 Sheet1：三方仓今日数据表/2：三方仓需物流状态判断数据表/3：自建仓需物流状态判断数据表/4：日期对比模板表。输出结果：存在异常的订单表、发货时效表（含日对比）、各物流商等待揽收分表",
+              "【表顺序不可变更】处理 Sheet1：三方仓今日数据表/2：三方仓需物流状态判断数据表/3：自建仓需物流状态判断数据表/4：日期对比模板表。输出结果：存在异常的订单表、等待揽收超7天的数据、发货时效表",
             outputName: () => `物流查询收尾_打包_${nowStamp()}.zip`,
             customProcess: async (loaded) => {
               const { srcWb } = loaded[0];
-              const s1 = srcWb.getWorksheet("Sheet1") || srcWb.worksheets[0];
-              const s2 = srcWb.getWorksheet("Sheet2") || srcWb.worksheets[1];
-              const s3 = srcWb.getWorksheet("Sheet3") || srcWb.worksheets[2];
-              if (!s1 || !s2 || !s3)
-                throw new Error("缺少 Sheet1/Sheet2/Sheet3");
+              const s1 = srcWb.worksheets[0];
+              const s2 = srcWb.worksheets[1];
+              const s3 = srcWb.worksheets[2];
+              if(!s1){
+                throw new Error("缺少 三方仓今日数据");
+              }
+              else if(!s2){
+                throw new Error("缺少 三方仓需物流状态判断");
+              }
+              else if(!s3){
+                throw new Error("缺少 自建仓需物流状态判断");
+              }
 
               const data1 = extractFromWorkbook(s1);
               const data2 = extractFromWorkbook(s2);
@@ -1638,7 +1645,7 @@
 
               // 解析 Sheet4（兼容表1/表2）
               let sheet4Blocks = {};
-              const s4 = srcWb.getWorksheet("Sheet4") || srcWb.worksheets[3];
+              const s4 = srcWb.worksheets[3];
               if (s4) {
                 sheet4Blocks = parseSheet4(s4);
               }

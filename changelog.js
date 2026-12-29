@@ -4,6 +4,10 @@ window.CHANGELOG_DATA = [
     "date": "2026-12-29",
     "items": [
       {
+        "type": "fix",
+        "text": "修复物流查询第二步识别表根据顺序来，不根据写死的表名判断"
+      },
+      {
         "type": "feat",
         "text": "新增PDF 拆分与提取功能"
       }
