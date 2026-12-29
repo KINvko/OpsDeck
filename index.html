@@ -986,62 +986,39 @@
             soft: "#fff0f2",
           },
           {
-            id: 'track123',
-            name: 'Track123 物流查询',
+            id: "track123",
+            name: "Track123 物流查询",
             desc: `1、支持根据传入运单号生成其物流商
             2、借助Track123提供的API，批量导入单号/查询物流信息。`,
-            file: 'tools/track123.html', 
-            icon: '📦',
-            color: '#3b82f6',
-            soft: '#dbeafe',
+            file: "tools/track123.html",
+            icon: "📦",
+            color: "#3b82f6",
+            soft: "#dbeafe",
           },
           {
-            id: 'claim',
-            name: '索赔单生成', 
-            desc: `根据订单表生成索赔单内容，支持批量生成。`,
-            file: 'tools/claim.html',
-            icon: '💰',
-            color: '#f59e0b',
-            soft: '#fff5e6',
-          }
+            id: "claim",
+            name: "索赔单生成",
+            desc: `根据订单表生成索赔单内容，支持批量生成。（当前仅支持快仓和安美的物流索赔模板）`,
+            file: "tools/claim.html",
+            icon: "💰",
+            color: "#f59e0b",
+            soft: "#fff5e6",
+          },
+          {
+            id: "pdf-split-extract",
+            name: "PDF 拆分与提取",
+            desc: `上传 PDF 文件，按页码拆分，提取单号并修改pdf文件名，支持批量处理。`,
+            file: "tools/pdf-split-extract.html",
+            icon: "📄",
+            color: "#3b82f6",
+            soft: "#dbeafe",
+          },
         ];
 
         /* =========================================================
          *  更新记录兜底数据（仅当 changelog.json 无法读取时显示）
          * ========================================================= */
-        const LOG_FALLBACK = [
-          {
-            date: "2026-02-18",
-            items: [
-              {
-                type: "feat",
-                text: "新增「补发订单格式转换」工具",
-                toolId: "replenishment-order",
-              },
-              {
-                type: "perf",
-                text: "首页 iframe 改为懒加载 + 缓存，切换工具不再重复加载",
-              },
-            ],
-          },
-          {
-            date: "2026-02-10",
-            items: [
-              {
-                type: "feat",
-                text: "新增「趣加邮件生成」工具",
-                toolId: "QJ-email",
-              },
-              { type: "fix", text: "修复物流查询在空表时导出报错的问题" },
-            ],
-          },
-          {
-            date: "2026-01-28",
-            items: [
-              { type: "feat", text: "工具箱首页上线，支持搜索与工具内嵌打开" },
-            ],
-          },
-        ];
+        const LOG_FALLBACK = [];
 
         const TYPE_LABEL = {
           feat: "新增",

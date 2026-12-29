@@ -1,0 +1,716 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PDF面单拆分与Excel提取工具</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 24px;
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+          "Microsoft YaHei", sans-serif;
+        background: #f5f7fb;
+        color: #1f2937;
+      }
+      .container {
+        max-width: 1200px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 22px;
+        margin: 0 0 8px;
+      }
+      .sub {
+        color: #6b7280;
+        font-size: 13px;
+        margin-bottom: 20px;
+        line-height: 1.6;
+      }
+      .card {
+        background: #fff;
+        border-radius: 12px;
+        padding: 20px;
+        box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+        margin-bottom: 16px;
+      }
+      .drop-zone {
+        border: 2px dashed #cbd5e1;
+        border-radius: 10px;
+        padding: 32px 16px;
+        text-align: center;
+        color: #64748b;
+        cursor: pointer;
+        transition: 0.2s;
+      }
+      .drop-zone.dragover {
+        border-color: #2563eb;
+        background: #eff6ff;
+        color: #2563eb;
+      }
+      .file-list {
+        margin-top: 14px;
+        max-height: 180px;
+        overflow: auto;
+        font-size: 13px;
+        color: #374151;
+      }
+      .file-item {
+        padding: 6px 8px;
+        border-bottom: 1px solid #f1f5f9;
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 16px;
+      }
+      button {
+        border: none;
+        border-radius: 8px;
+        padding: 10px 16px;
+        font-size: 14px;
+        cursor: pointer;
+        transition: 0.2s;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      .btn-primary {
+        background: #2563eb;
+        color: #fff;
+      }
+      .btn-primary:hover:not(:disabled) {
+        background: #1d4ed8;
+      }
+      .btn-success {
+        background: #16a34a;
+        color: #fff;
+      }
+      .btn-success:hover:not(:disabled) {
+        background: #15803d;
+      }
+      .btn-warn {
+        background: #d97706;
+        color: #fff;
+      }
+      .btn-warn:hover:not(:disabled) {
+        background: #b45309;
+      }
+      .btn-light {
+        background: #e5e7eb;
+        color: #374151;
+      }
+      .btn-light:hover:not(:disabled) {
+        background: #d1d5db;
+      }
+      .progress-wrap {
+        margin-top: 14px;
+        display: none;
+      }
+      .progress-bar-bg {
+        height: 10px;
+        background: #e5e7eb;
+        border-radius: 999px;
+        overflow: hidden;
+      }
+      .progress-bar {
+        height: 100%;
+        width: 0%;
+        background: linear-gradient(90deg, #2563eb, #38bdf8);
+        transition: width 0.2s;
+      }
+      .progress-text {
+        font-size: 13px;
+        color: #4b5563;
+        margin-top: 6px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+      th,
+      td {
+        border-bottom: 1px solid #e5e7eb;
+        padding: 8px 10px;
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        background: #f8fafc;
+        font-weight: 600;
+        position: sticky;
+        top: 0;
+      }
+      .table-wrap {
+        max-height: 420px;
+        overflow: auto;
+        border: 1px solid #e5e7eb;
+        border-radius: 8px;
+      }
+      .badge {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 12px;
+      }
+      .badge-ok {
+        background: #dcfce7;
+        color: #166534;
+      }
+      .badge-warn {
+        background: #fef3c7;
+        color: #92400e;
+      }
+      .badge-err {
+        background: #fee2e2;
+        color: #991b1b;
+      }
+      .empty {
+        text-align: center;
+        color: #9ca3af;
+        padding: 30px 0;
+        font-size: 14px;
+      }
+      .hint {
+        font-size: 12px;
+        color: #6b7280;
+        margin-top: 10px;
+        line-height: 1.6;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>PDF面单拆分与Excel提取工具</h1>
+      <div class="sub">
+        上传多个 PDF 后，逐页拆分为单页 PDF，并提取 <b>PO#</b> 与
+        <b>MPS# / TRK#</b> 内容。<br />
+        输出 Excel 表头：<b>平台单号</b>、<b>sku</b>、<b>跟踪号</b>。单页 PDF
+        以跟踪号命名并打包为 ZIP。
+      </div>
+
+      <div class="card">
+        <div class="drop-zone" id="dropZone">
+          点击选择多个 PDF，或将多个 PDF 拖拽到此处
+          <input
+            type="file"
+            id="fileInput"
+            multiple
+            accept=".pdf,application/pdf"
+            style="display: none"
+          />
+        </div>
+        <div class="file-list" id="fileList"></div>
+
+        <div class="toolbar">
+          <button class="btn-primary" id="processBtn" disabled>开始处理</button>
+          <button class="btn-light" id="clearBtn">清空</button>
+        </div>
+
+        <div class="progress-wrap" id="progressWrap">
+          <div class="progress-bar-bg">
+            <div class="progress-bar" id="progressBar"></div>
+          </div>
+          <div class="progress-text" id="progressText">等待处理...</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div
+          style="
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+            flex-wrap: wrap;
+            gap: 10px;
+          "
+        >
+          <h2 style="font-size: 16px; margin: 0">提取结果预览</h2>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap">
+            <button class="btn-success" id="downloadExcelBtn" disabled>
+              下载 Excel
+            </button>
+            <button class="btn-warn" id="downloadZipBtn" disabled>
+              下载单页PDF ZIP
+            </button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>来源文件</th>
+                <th>页码</th>
+                <th>平台单号</th>
+                <th>sku</th>
+                <th>跟踪号</th>
+                <th>单页PDF文件名</th>
+                <th>状态</th>
+              </tr>
+            </thead>
+            <tbody id="resultBody">
+              <tr>
+                <td colspan="7" class="empty">暂无结果</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="hint">
+          跟踪号规则：优先读取 <code>MPS#</code>，没有则读取
+          <code>TRK#</code>，只取标签后的前 12 位数字，忽略右侧 5 位编号。<br />
+          平台单号/SKU规则：按 <code>PO#</code> 后内容拆分，优先匹配
+          <code>CS + 9位数字</code> 作为平台单号，剩余为 SKU，并自动去掉空格。
+        </div>
+      </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+    <script>
+      pdfjsLib.GlobalWorkerOptions.workerSrc =
+        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+      const dropZone = document.getElementById("dropZone");
+      const fileInput = document.getElementById("fileInput");
+      const fileListEl = document.getElementById("fileList");
+      const processBtn = document.getElementById("processBtn");
+      const clearBtn = document.getElementById("clearBtn");
+      const progressWrap = document.getElementById("progressWrap");
+      const progressBar = document.getElementById("progressBar");
+      const progressText = document.getElementById("progressText");
+      const resultBody = document.getElementById("resultBody");
+      const downloadExcelBtn = document.getElementById("downloadExcelBtn");
+      const downloadZipBtn = document.getElementById("downloadZipBtn");
+
+      let selectedFiles = [];
+      let results = [];
+      let zipBlob = null;
+
+      dropZone.addEventListener("click", () => fileInput.click());
+      dropZone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        dropZone.classList.add("dragover");
+      });
+      dropZone.addEventListener("dragleave", () =>
+        dropZone.classList.remove("dragover"),
+      );
+      dropZone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropZone.classList.remove("dragover");
+        const files = Array.from(e.dataTransfer.files).filter(
+          (f) =>
+            f.type === "application/pdf" ||
+            f.name.toLowerCase().endsWith(".pdf"),
+        );
+        addFiles(files);
+      });
+
+      fileInput.addEventListener("change", (e) => {
+        addFiles(Array.from(e.target.files));
+        fileInput.value = "";
+      });
+
+      function addFiles(files) {
+        if (!files.length) return;
+        selectedFiles = selectedFiles.concat(files);
+        renderFileList();
+        processBtn.disabled = selectedFiles.length === 0;
+      }
+
+      function renderFileList() {
+        if (!selectedFiles.length) {
+          fileListEl.innerHTML = "";
+          return;
+        }
+        fileListEl.innerHTML = selectedFiles
+          .map(
+            (f, idx) => `
+        <div class="file-item">
+          <span>${idx + 1}. ${escapeHtml(f.name)}</span>
+          <span>${(f.size / 1024).toFixed(1)} KB</span>
+        </div>
+      `,
+          )
+          .join("");
+      }
+
+      clearBtn.addEventListener("click", () => {
+        selectedFiles = [];
+        results = [];
+        zipBlob = null;
+        renderFileList();
+        renderResults();
+        processBtn.disabled = true;
+        downloadExcelBtn.disabled = true;
+        downloadZipBtn.disabled = true;
+        progressWrap.style.display = "none";
+        progressBar.style.width = "0%";
+        progressText.textContent = "等待处理...";
+      });
+
+      processBtn.addEventListener("click", async () => {
+        if (!selectedFiles.length) return;
+        processBtn.disabled = true;
+        clearBtn.disabled = true;
+        downloadExcelBtn.disabled = true;
+        downloadZipBtn.disabled = true;
+        results = [];
+        zipBlob = null;
+        renderResults();
+
+        progressWrap.style.display = "block";
+        updateProgress(0, "开始处理...");
+
+        const zip = new JSZip();
+        const usedNames = new Map();
+
+        let totalPages = 0;
+        let processedPages = 0;
+
+        try {
+          const pageCounts = [];
+          for (const file of selectedFiles) {
+            try {
+              const arrayBuffer = await file.arrayBuffer();
+              const pdf = await pdfjsLib.getDocument({
+                data: arrayBuffer.slice(0),
+              }).promise;
+              pageCounts.push(pdf.numPages);
+              totalPages += pdf.numPages;
+            } catch (err) {
+              pageCounts.push(0);
+            }
+          }
+
+          if (totalPages === 0) {
+            throw new Error(
+              "未能读取任何 PDF 页数，请检查文件是否损坏或加密。",
+            );
+          }
+
+          for (let fi = 0; fi < selectedFiles.length; fi++) {
+            const file = selectedFiles[fi];
+            const baseName = file.name.replace(/\.pdf$/i, "");
+            updateProgress(
+              (processedPages / totalPages) * 100,
+              `正在处理：${file.name}`,
+            );
+
+            try {
+              const originalBuffer = await file.arrayBuffer();
+              const pdfJsDoc = await pdfjsLib.getDocument({
+                data: originalBuffer.slice(0),
+              }).promise;
+              const pdfLibDoc = await PDFLib.PDFDocument.load(
+                originalBuffer.slice(0),
+              );
+
+              for (let pageNum = 1; pageNum <= pdfJsDoc.numPages; pageNum++) {
+                const page = await pdfJsDoc.getPage(pageNum);
+                const viewport = page.getViewport({ scale: 1.0 });
+                const textContent = await page.getTextContent();
+
+                const extracted = extractPageFields(textContent, viewport);
+
+                const newDoc = await PDFLib.PDFDocument.create();
+                const [copiedPage] = await newDoc.copyPages(pdfLibDoc, [
+                  pageNum - 1,
+                ]);
+                newDoc.addPage(copiedPage);
+                const singlePdfBytes = await newDoc.save();
+
+                const fallbackName = `${sanitizeFileName(baseName)}_p${pageNum}`;
+                const rawName = extracted.tracking
+                  ? sanitizeFileName(extracted.tracking)
+                  : fallbackName;
+
+                const finalPdfName = getUniqueFileName(
+                  rawName + ".pdf",
+                  usedNames,
+                );
+                zip.file(finalPdfName, singlePdfBytes);
+
+                let status = "成功";
+                let statusType = "ok";
+                if (!textContent.items.length) {
+                  status = "未检测到文本层（可能为扫描件）";
+                  statusType = "err";
+                } else if (
+                  !extracted.platform ||
+                  !extracted.sku ||
+                  !extracted.tracking
+                ) {
+                  status = "部分字段缺失，请核对";
+                  statusType = "warn";
+                }
+
+                results.push({
+                  sourceFile: file.name,
+                  pageNum,
+                  platform: extracted.platform || "",
+                  sku: extracted.sku || "",
+                  tracking: extracted.tracking || "",
+                  pdfName: finalPdfName,
+                  status,
+                  statusType,
+                });
+
+                processedPages++;
+                updateProgress(
+                  (processedPages / totalPages) * 100,
+                  `已完成：${file.name} 第 ${pageNum} / ${pdfJsDoc.numPages} 页`,
+                );
+                renderResults();
+
+                await new Promise((r) => setTimeout(r, 0));
+              }
+            } catch (err) {
+              console.error("处理文件失败：", file.name, err);
+              results.push({
+                sourceFile: file.name,
+                pageNum: "-",
+                platform: "",
+                sku: "",
+                tracking: "",
+                pdfName: "",
+                status: "文件处理失败：" + (err.message || "未知错误"),
+                statusType: "err",
+              });
+              renderResults();
+            }
+          }
+
+          zipBlob = await zip.generateAsync({ type: "blob" });
+          updateProgress(100, "处理完成");
+
+          downloadExcelBtn.disabled = results.length === 0;
+          downloadZipBtn.disabled = !zipBlob;
+        } catch (err) {
+          console.error(err);
+          progressText.textContent = "处理失败：" + (err.message || "未知错误");
+        } finally {
+          processBtn.disabled = false;
+          clearBtn.disabled = false;
+        }
+      });
+
+      // ---------- 核心解析 ----------
+      function extractPageFields(textContent, viewport) {
+        const items = [];
+
+        for (const item of textContent.items) {
+          if (!item.str || !item.str.trim()) continue;
+
+          const tx = pdfjsLib.Util.transform(
+            viewport.transform,
+            item.transform,
+          );
+          const x = tx[4];
+          const y = tx[5];
+          const h = Math.hypot(tx[2], tx[3]) || 10;
+
+          items.push({ str: item.str, x, y, h });
+        }
+
+        if (!items.length) {
+          return { platform: "", sku: "", tracking: "" };
+        }
+
+        items.sort((a, b) => a.y - b.y || a.x - b.x);
+
+        const lines = [];
+        let currentLine = [];
+        let currentY = null;
+
+        for (const it of items) {
+          const tolerance = Math.max(4, it.h * 0.55);
+
+          if (currentY === null || Math.abs(it.y - currentY) <= tolerance) {
+            currentLine.push(it);
+            currentY = currentY === null ? it.y : (currentY + it.y) / 2;
+          } else {
+            lines.push(currentLine);
+            currentLine = [it];
+            currentY = it.y;
+          }
+        }
+        if (currentLine.length) lines.push(currentLine);
+
+        const lineTexts = lines.map((line) => {
+          line.sort((a, b) => a.x - b.x);
+          return line
+            .map((it) => it.str)
+            .join(" ")
+            .replace(/\s+/g, " ")
+            .trim();
+        });
+
+        let platform = "";
+        let sku = "";
+        let tracking = "";
+
+        // 1) 提取 PO# 行，并拆分为平台单号 + SKU
+        const poLine = lineTexts.find((t) => /PO\s*#/i.test(t));
+        if (poLine) {
+          let afterPO = poLine.replace(/^.*?PO\s*#?\s*[:：]?\s*/i, "");
+          afterPO = afterPO
+            .replace(/\s*(?:DEPT|INV|MPS|MASTER|MSTR|SHIP|TRK)\b.*$/i, "")
+            .trim();
+          afterPO = afterPO.replace(/^[:：\s-]+/, "");
+
+          // 去掉全部空白，兼容 CS6 89814935 与 CS689513063ME 这种形式
+          const compact = afterPO.replace(/\s+/g, "");
+
+          // 优先匹配：CS 等字母 + 9位数字（兼容所有截图中 CS 单号）
+          let m = compact.match(/^([A-Za-z]{2,4}\d{9})(?=[A-Za-z-]|$)/);
+          if (m) {
+            platform = m[1];
+            sku = compact.slice(m[1].length);
+          } else {
+            // 兜底：字母+数字作为平台单号，剩余为 SKU
+            m = compact.match(/^([A-Za-z]+\d+)(.+)$/);
+            if (m) {
+              platform = m[1];
+              sku = m[2];
+            } else {
+              platform = compact;
+              sku = "";
+            }
+          }
+        }
+
+        // 2) 提取跟踪号：MPS# 优先，其次 TRK#，只取前12位数字
+        for (const kw of ["MPS", "TRK"]) {
+          const line = lineTexts.find((t) =>
+            new RegExp("\\b" + kw + "\\b", "i").test(t),
+          );
+          if (!line) continue;
+
+          const afterLabel = line.replace(
+            new RegExp("^.*?\\b" + kw + "\\b\\s*#?\\s*[:：]?\\s*", "i"),
+            "",
+          );
+          const digits = afterLabel.replace(/\D/g, "");
+          if (digits.length >= 12) {
+            tracking = digits.slice(0, 12);
+            break;
+          }
+        }
+
+        return { platform, sku, tracking };
+      }
+
+      function sanitizeFileName(name) {
+        return (name || "unknown")
+          .replace(/[\\/:*?"<>|]/g, "_")
+          .replace(/\s+/g, "_")
+          .slice(0, 120);
+      }
+
+      function getUniqueFileName(fileName, usedNames) {
+        if (!usedNames.has(fileName)) {
+          usedNames.set(fileName, 1);
+          return fileName;
+        }
+        const base = fileName.replace(/\.pdf$/i, "");
+        let count = usedNames.get(fileName) || 1;
+        let candidate;
+        do {
+          candidate = `${base}_${count}.pdf`;
+          count++;
+        } while (usedNames.has(candidate));
+        usedNames.set(fileName, count);
+        usedNames.set(candidate, 1);
+        return candidate;
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function updateProgress(percent, text) {
+        progressBar.style.width = Math.min(100, Math.max(0, percent)) + "%";
+        progressText.textContent = text;
+      }
+
+      function renderResults() {
+        if (!results.length) {
+          resultBody.innerHTML =
+            '<tr><td colspan="7" class="empty">暂无结果</td></tr>';
+          return;
+        }
+
+        resultBody.innerHTML = results
+          .map((r) => {
+            let badgeClass = "badge-ok";
+            if (r.statusType === "warn") badgeClass = "badge-warn";
+            if (r.statusType === "err") badgeClass = "badge-err";
+
+            return `
+          <tr>
+            <td>${escapeHtml(r.sourceFile)}</td>
+            <td>${escapeHtml(r.pageNum)}</td>
+            <td>${escapeHtml(r.platform)}</td>
+            <td>${escapeHtml(r.sku)}</td>
+            <td>${escapeHtml(r.tracking)}</td>
+            <td>${escapeHtml(r.pdfName)}</td>
+            <td><span class="badge ${badgeClass}">${escapeHtml(r.status)}</span></td>
+          </tr>
+        `;
+          })
+          .join("");
+      }
+
+      downloadExcelBtn.addEventListener("click", () => {
+        if (!results.length) return;
+
+        const rows = results.map((r) => ({
+          平台单号: r.platform || "",
+          sku: r.sku || "",
+          跟踪号: r.tracking || "",
+        }));
+
+        const ws = XLSX.utils.json_to_sheet(rows, {
+          header: ["平台单号", "sku", "跟踪号"],
+        });
+
+        ws["!cols"] = [{ wch: 20 }, { wch: 28 }, { wch: 20 }];
+
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "面单数据");
+        XLSX.writeFile(wb, "面单提取结果.xlsx");
+      });
+
+      downloadZipBtn.addEventListener("click", () => {
+        if (!zipBlob) return;
+        const url = URL.createObjectURL(zipBlob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "单页PDF_按跟踪号命名.zip";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+      });
+    </script>
+  </body>
+</html>

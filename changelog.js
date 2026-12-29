@@ -1,6 +1,15 @@
 /* 自动生成，请勿手改。由 scripts/gen-changelog.mjs 输出 */
 window.CHANGELOG_DATA = [
   {
+    "date": "2026-12-29",
+    "items": [
+      {
+        "type": "feat",
+        "text": "新增PDF 拆分与提取功能"
+      }
+    ]
+  },
+  {
     "date": "2026-12-28",
     "items": [
       {
