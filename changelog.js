@@ -1,6 +1,15 @@
 /* 自动生成，请勿手改。由 scripts/gen-changelog.mjs 输出 */
 window.CHANGELOG_DATA = [
   {
+    "date": "2026-12-30",
+    "items": [
+      {
+        "type": "feat",
+        "text": "表格合并与行拆分功能"
+      }
+    ]
+  },
+  {
     "date": "2026-12-29",
     "items": [
       {

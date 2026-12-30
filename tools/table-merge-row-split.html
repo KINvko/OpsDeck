@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>通用表格合并拆分工具</title>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+          "Microsoft YaHei", sans-serif;
+        margin: 0;
+        padding: 20px;
+        background: #f5f7fa;
+        color: #1f2937;
+      }
+      .container {
+        max-width: 1500px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 20px;
+        margin: 0 0 16px;
+      }
+      .card {
+        background: #fff;
+        border-radius: 10px;
+        padding: 16px;
+        margin-bottom: 16px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+      }
+      .dropzone {
+        border: 2px dashed #cbd5e1;
+        border-radius: 10px;
+        padding: 28px;
+        text-align: center;
+        color: #64748b;
+        cursor: pointer;
+        transition: 0.2s;
+      }
+      .dropzone.dragover {
+        border-color: #3b82f6;
+        background: #eff6ff;
+        color: #1d4ed8;
+      }
+      .dropzone input {
+        display: none;
+      }
+      .file-list {
+        margin-top: 10px;
+        font-size: 13px;
+        color: #475569;
+      }
+      .file-list div {
+        padding: 4px 0;
+        border-bottom: 1px solid #f1f5f9;
+      }
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+        margin-top: 14px;
+      }
+      button {
+        background: #2563eb;
+        color: #fff;
+        border: none;
+        border-radius: 8px;
+        padding: 9px 18px;
+        font-size: 14px;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #1d4ed8;
+      }
+      button:disabled {
+        background: #94a3b8;
+        cursor: not-allowed;
+      }
+      button.secondary {
+        background: #fff;
+        color: #2563eb;
+        border: 1px solid #2563eb;
+      }
+      button.secondary:hover {
+        background: #eff6ff;
+      }
+      button.secondary:disabled {
+        color: #94a3b8;
+        border-color: #cbd5e1;
+        background: #f8fafc;
+      }
+      label {
+        font-size: 14px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .status {
+        margin-top: 12px;
+        font-size: 14px;
+        padding: 10px 12px;
+        border-radius: 8px;
+        display: none;
+      }
+      .status.info {
+        display: block;
+        background: #eff6ff;
+        color: #1d4ed8;
+      }
+      .status.success {
+        display: block;
+        background: #ecfdf5;
+        color: #047857;
+      }
+      .status.error {
+        display: block;
+        background: #fef2f2;
+        color: #b91c1c;
+      }
+      .errors {
+        margin-top: 12px;
+        font-size: 13px;
+        color: #b91c1c;
+        background: #fef2f2;
+        border-radius: 8px;
+        padding: 10px 12px;
+        display: none;
+      }
+      .errors ul {
+        margin: 6px 0 0;
+        padding-left: 18px;
+      }
+      .preview-wrap {
+        overflow: auto;
+        max-height: 65vh;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+      }
+      table.preview-table {
+        border-collapse: collapse;
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      table.preview-table th,
+      table.preview-table td {
+        border: 1px solid #e2e8f0;
+        padding: 5px 8px;
+        text-align: left;
+      }
+      table.preview-table th {
+        background: #f1f5f9;
+        position: sticky;
+        top: 0;
+        z-index: 1;
+      }
+      table.preview-table tbody tr:nth-child(even) {
+        background: #f8fafc;
+      }
+      .hint {
+        color: #64748b;
+        font-size: 13px;
+        margin-top: 8px;
+      }
+      .col-config {
+        max-height: 320px;
+        overflow-y: auto;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 6px 10px;
+        margin-top: 10px;
+      }
+      .col-item {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        padding: 6px 4px;
+        border-bottom: 1px solid #f1f5f9;
+        font-size: 13px;
+      }
+      .col-item:last-child {
+        border-bottom: none;
+      }
+      .col-name {
+        font-weight: 500;
+        min-width: 140px;
+      }
+      .col-item label {
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>通用表格合并拆分工具</h1>
+
+      <div class="card">
+        <div class="dropzone" id="dropzone">
+          <input type="file" id="fileInput" multiple accept=".xlsx,.xls,.csv" />
+          <div>点击选择或拖拽多个表格文件（xlsx / xls / csv）</div>
+          <div style="font-size: 12px; margin-top: 6px">
+            表头必须严格一致，按列名匹配；表头只取第一行
+          </div>
+        </div>
+        <div class="file-list" id="fileList"></div>
+        <div class="status" id="status"></div>
+        <div class="errors" id="errors"></div>
+      </div>
+
+      <div class="card" id="configCard" style="display: none">
+        <div style="font-size: 14px; font-weight: 600; margin-bottom: 6px">
+          列配置
+        </div>
+        <div class="hint">
+          勾选“拆分列”后按分隔符拆分；勾选“加后缀列”后，拆分成多行时第 2
+          行起追加 -1、-2…；两列不能重叠；空值不加后缀。
+        </div>
+        <div class="col-config" id="columnConfig"></div>
+        <div class="toolbar">
+          <label><input type="checkbox" id="useEn" checked /> 英文逗号 ,</label>
+          <label
+            ><input type="checkbox" id="useZh" checked /> 中文逗号 ，</label
+          >
+        </div>
+        <div class="toolbar">
+          <button id="processBtn">合并并拆分</button>
+          <button id="exportBtn" class="secondary" disabled>导出 XLSX</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="font-size: 14px; font-weight: 600; margin-bottom: 10px">
+          预览
+        </div>
+        <div class="preview-wrap" id="preview">
+          <p class="hint">尚未处理</p>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const MAX_PREVIEW_ROWS = 1000;
+
+      const fileInput = document.getElementById("fileInput");
+      const dropzone = document.getElementById("dropzone");
+      const fileListEl = document.getElementById("fileList");
+      const previewEl = document.getElementById("preview");
+      const statusEl = document.getElementById("status");
+      const errorsEl = document.getElementById("errors");
+      const exportBtn = document.getElementById("exportBtn");
+      const configCard = document.getElementById("configCard");
+      const columnConfigEl = document.getElementById("columnConfig");
+
+      let fileCache = [];
+      let baseHeader = [];
+      let previewRows = [];
+
+      /* ---------- 文件选择 / 拖拽 ---------- */
+      fileInput.addEventListener("click", (e) => e.stopPropagation());
+      dropzone.addEventListener("click", (e) => {
+        if (e.target === fileInput) return;
+        fileInput.click();
+      });
+      fileInput.addEventListener("change", () =>
+        handleFiles(Array.from(fileInput.files)),
+      );
+
+      dropzone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        dropzone.classList.add("dragover");
+      });
+      dropzone.addEventListener("dragleave", () =>
+        dropzone.classList.remove("dragover"),
+      );
+      dropzone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropzone.classList.remove("dragover");
+        const dropped = Array.from(e.dataTransfer.files).filter((f) =>
+          /\.(xlsx|xls|csv)$/i.test(f.name),
+        );
+        if (!dropped.length) {
+          setStatus("请拖入 xlsx / xls / csv 文件", "error");
+          return;
+        }
+        handleFiles(dropped);
+      });
+
+      function renderFileList(files) {
+        if (!files.length) {
+          fileListEl.innerHTML = "";
+          return;
+        }
+        fileListEl.innerHTML = files
+          .map(
+            (f, i) =>
+              `<div>${i + 1}. ${escapeHtml(f.name)} <span style="color:#94a3b8;">(${(f.size / 1024).toFixed(1)} KB)</span></div>`,
+          )
+          .join("");
+      }
+
+      /* ---------- 读取与表头校验 ---------- */
+      async function handleFiles(files) {
+        clearStatus();
+        clearErrors();
+        exportBtn.disabled = true;
+        previewRows = [];
+        previewEl.innerHTML = '<p class="hint">尚未处理</p>';
+        configCard.style.display = "none";
+        fileCache = [];
+        baseHeader = [];
+
+        renderFileList(files);
+        if (!files.length) return;
+
+        setStatus("正在读取文件...", "info");
+
+        const errors = [];
+        for (const file of files) {
+          try {
+            const wb = await readWorkbook(file);
+            const sheetName = wb.SheetNames[0];
+            if (!sheetName) throw new Error("没有工作表");
+            const ws = wb.Sheets[sheetName];
+            const rows = XLSX.utils.sheet_to_json(ws, {
+              header: 1,
+              raw: false,
+              defval: "",
+            });
+            if (!rows.length) throw new Error("工作表为空");
+            fileCache.push({ file, rows });
+          } catch (e) {
+            errors.push(`文件 ${file.name} 读取失败：${e.message || e}`);
+          }
+        }
+
+        if (errors.length) {
+          showErrors(errors);
+          setStatus("文件读取失败", "error");
+          return;
+        }
+
+        baseHeader = fileCache[0].rows[0].map((h) => String(h ?? "").trim());
+        if (baseHeader.some((h) => h === "")) errors.push("表头存在空列名");
+        if (new Set(baseHeader).size !== baseHeader.length)
+          errors.push("表头存在重复列名");
+
+        const baseSet = new Set(baseHeader);
+        for (const pf of fileCache) {
+          const h = pf.rows[0].map((x) => String(x ?? "").trim());
+          const set = new Set(h);
+          const missing = [...baseSet].filter((x) => !set.has(x));
+          const extra = [...set].filter((x) => !baseSet.has(x));
+          if (missing.length || extra.length) {
+            errors.push(
+              `文件 ${pf.file.name} 表头不一致：缺少 [${missing.join(", ") || "无"}]，多余 [${extra.join(", ") || "无"}]`,
+            );
+          } else {
+            pf.idxMap = {};
+            h.forEach((name, i) => {
+              pf.idxMap[name] = i;
+            });
+          }
+        }
+
+        if (errors.length) {
+          showErrors(errors);
+          setStatus("表头校验失败，已中止", "error");
+          return;
+        }
+
+        renderColumnConfig();
+        configCard.style.display = "block";
+        setStatus(
+          `已读取 ${fileCache.length} 个文件，表头 ${baseHeader.length} 列，表头一致。请选择拆分列和后缀列。`,
+          "success",
+        );
+      }
+
+      function renderColumnConfig() {
+        columnConfigEl.innerHTML = baseHeader
+          .map(
+            (col) => `
+    <div class="col-item">
+      <span class="col-name">${escapeHtml(col)}</span>
+      <label><input type="checkbox" data-col="${escapeHtml(col)}" data-role="split"> 拆分列</label>
+      <label><input type="checkbox" data-col="${escapeHtml(col)}" data-role="suffix"> 加后缀列</label>
+    </div>
+  `,
+          )
+          .join("");
+
+        columnConfigEl
+          .querySelectorAll('input[type="checkbox"]')
+          .forEach((cb) => {
+            cb.addEventListener("change", () => {
+              if (!cb.checked) return;
+              const col = cb.dataset.col;
+              const role = cb.dataset.role;
+              const otherRole = role === "split" ? "suffix" : "split";
+              const other = columnConfigEl.querySelector(
+                `input[data-col="${CSS.escape(col)}"][data-role="${otherRole}"]`,
+              );
+              if (other && other.checked) other.checked = false;
+            });
+          });
+      }
+
+      /* ---------- 合并与拆分 ---------- */
+      document
+        .getElementById("processBtn")
+        .addEventListener("click", processData);
+
+      function processData() {
+        clearStatus();
+        clearErrors();
+
+        const splitCols = [];
+        const suffixCols = [];
+        columnConfigEl
+          .querySelectorAll('input[data-role="split"]:checked')
+          .forEach((cb) => splitCols.push(cb.dataset.col));
+        columnConfigEl
+          .querySelectorAll('input[data-role="suffix"]:checked')
+          .forEach((cb) => suffixCols.push(cb.dataset.col));
+
+        const useEn = document.getElementById("useEn").checked;
+        const useZh = document.getElementById("useZh").checked;
+
+        if (splitCols.length && !useEn && !useZh) {
+          setStatus("已选择拆分列，但未选择分隔符", "error");
+          return;
+        }
+
+        // 纵向合并
+        const merged = [];
+        for (const pf of fileCache) {
+          const rows = pf.rows;
+          for (let r = 1; r < rows.length; r++) {
+            const row = rows[r];
+            if (
+              !row ||
+              row.every((v) => v === "" || v === null || v === undefined)
+            )
+              continue;
+            const obj = {};
+            for (const name of baseHeader) {
+              const idx = pf.idxMap[name];
+              obj[name] =
+                idx !== undefined && row[idx] !== undefined && row[idx] !== null
+                  ? row[idx]
+                  : "";
+            }
+            merged.push(obj);
+          }
+        }
+
+        if (!merged.length) {
+          setStatus("没有有效数据行", "error");
+          return;
+        }
+
+        // 拆分展开
+        const result = [];
+        let mismatchCount = 0;
+
+        for (const obj of merged) {
+          if (splitCols.length === 0) {
+            result.push({ ...obj });
+            continue;
+          }
+
+          const arrays = splitCols.map((col) =>
+            splitValue(obj[col], useEn, useZh),
+          );
+          const lens = arrays.map((a) => a.length);
+          const maxLen = Math.max(...lens);
+          if (!lens.every((l) => l === maxLen)) mismatchCount++;
+
+          for (let k = 0; k < maxLen; k++) {
+            const newObj = { ...obj };
+            splitCols.forEach((col, j) => {
+              newObj[col] = k < arrays[j].length ? arrays[j][k] : "";
+            });
+
+            if (k > 0 && suffixCols.length) {
+              suffixCols.forEach((col) => {
+                const v = newObj[col];
+                if (v !== null && v !== undefined && String(v).trim() !== "") {
+                  newObj[col] = String(v) + "-" + k;
+                }
+              });
+            }
+            result.push(newObj);
+          }
+        }
+
+        previewRows = [baseHeader.slice()];
+        for (const obj of result) {
+          previewRows.push(baseHeader.map((name) => obj[name]));
+        }
+
+        renderPreview();
+        exportBtn.disabled = false;
+
+        let msg;
+        if (splitCols.length === 0) {
+          msg = `纯合并：共 ${result.length} 行。`;
+          if (suffixCols.length) msg += " 未选择拆分列，加后缀列不会生效。";
+        } else {
+          msg = `合并 ${merged.length} 行，拆分后 ${result.length} 行。`;
+          if (mismatchCount > 0) {
+            msg += ` 有 ${mismatchCount} 行拆分列数量不一致，已按最大长度展开并置空。`;
+          }
+        }
+        setStatus(msg, "success");
+      }
+
+      /* ---------- 预览 ---------- */
+      function renderPreview() {
+        if (!previewRows.length) {
+          previewEl.innerHTML = '<p class="hint">暂无预览</p>';
+          return;
+        }
+
+        const dataRows = previewRows.length - 1;
+        const displayCount = Math.min(dataRows, MAX_PREVIEW_ROWS);
+        const displayRows = previewRows.slice(0, displayCount + 1);
+
+        let html = '<table class="preview-table"><thead><tr>';
+        displayRows[0].forEach((h) => {
+          html += `<th>${escapeHtml(h)}</th>`;
+        });
+        html += "</tr></thead><tbody>";
+
+        for (let i = 1; i < displayRows.length; i++) {
+          html += "<tr>";
+          displayRows[i].forEach((v) => {
+            html += `<td>${escapeHtml(String(v ?? ""))}</td>`;
+          });
+          html += "</tr>";
+        }
+        html += "</tbody></table>";
+
+        if (dataRows > MAX_PREVIEW_ROWS) {
+          html += `<p class="hint">仅显示前 ${MAX_PREVIEW_ROWS} 行，共 ${dataRows} 行；导出包含全部数据。</p>`;
+        }
+        previewEl.innerHTML = html;
+      }
+
+      /* ---------- 导出 ---------- */
+      exportBtn.addEventListener("click", () => {
+        if (!previewRows.length) return;
+        const ws = XLSX.utils.aoa_to_sheet(previewRows);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "合并拆分结果");
+
+        const now = new Date();
+        const pad = (n) => String(n).padStart(2, "0");
+        const ts = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+        XLSX.writeFile(wb, `表格合并拆分_${ts}.xlsx`);
+      });
+
+      /* ---------- 工具函数 ---------- */
+      async function readWorkbook(file) {
+        if (/\.csv$/i.test(file.name)) {
+          const text = await file.text();
+          return XLSX.read(text, { type: "string" });
+        }
+        const buf = await file.arrayBuffer();
+        return XLSX.read(buf, { type: "array" });
+      }
+
+      function splitValue(val, useEn, useZh) {
+        if (val === null || val === undefined) return [""];
+        const s = String(val);
+        if (s === "") return [""];
+
+        let pattern;
+        if (useEn && useZh) pattern = /[,，]/;
+        else if (useEn) pattern = /,/;
+        else if (useZh) pattern = /，/;
+        else return [s];
+
+        return s.split(pattern);
+      }
+
+      function setStatus(msg, type) {
+        statusEl.className = "status " + (type || "info");
+        statusEl.textContent = msg;
+      }
+      function clearStatus() {
+        statusEl.className = "status";
+        statusEl.textContent = "";
+      }
+      function showErrors(errors) {
+        if (!errors.length) {
+          errorsEl.style.display = "none";
+          return;
+        }
+        errorsEl.style.display = "block";
+        errorsEl.innerHTML =
+          `<strong>提示（${errors.length}）：</strong><ul>` +
+          errors.map((e) => `<li>${escapeHtml(e)}</li>`).join("") +
+          "</ul>";
+      }
+      function clearErrors() {
+        errorsEl.style.display = "none";
+        errorsEl.innerHTML = "";
+      }
+      function escapeHtml(s) {
+        return String(s).replace(
+          /[&<>"']/g,
+          (c) =>
+            ({
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&#39;",
+            })[c],
+        );
+      }
+    </script>
+  </body>
+</html>
