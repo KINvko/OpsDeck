@@ -48,6 +48,12 @@
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
         gap: 14px;
+        align-items: start;
+        margin-bottom: 16px;
+      }
+      .file-item {
+        display: flex;
+        flex-direction: column;
       }
       .file-item label {
         display: block;
@@ -64,11 +70,36 @@
         border-radius: 6px;
         background: #f8fafc;
       }
+      .file-item select {
+        width: 100%;
+        font-size: 13px;
+        padding: 7px;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        background: #fff;
+      }
+      .template-status {
+        margin-top: 8px;
+        font-size: 12px;
+        color: #6b7280;
+        min-height: 18px;
+        line-height: 1.4;
+      }
+      .template-status.ok {
+        color: #059669;
+        font-weight: 600;
+      }
+      .template-status.error {
+        color: #dc2626;
+        font-weight: 600;
+      }
       .actions {
         display: flex;
         gap: 10px;
         flex-wrap: wrap;
-        margin-top: 14px;
+        margin-top: 16px;
+        position: relative;
+        z-index: 2;
       }
       button {
         border: none;
@@ -182,6 +213,24 @@
         color: #3730a3;
         font-size: 11px;
       }
+      .default-carrier-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+        font-size: 13px;
+      }
+      .default-carrier-bar label {
+        font-weight: 600;
+        color: #374151;
+      }
+      .default-carrier-bar input {
+        width: 220px;
+        padding: 6px 8px;
+        border: 1px solid #cbd5e1;
+        border-radius: 5px;
+        font-size: 13px;
+      }
     </style>
   </head>
   <body>
@@ -193,7 +242,7 @@
       </div>
 
       <div class="card">
-        <h2>1. 上传文件</h2>
+        <h2>1. 上传文件与模板选择</h2>
         <div class="file-grid">
           <div class="file-item">
             <label>索赔数据（主表）</label>
@@ -215,6 +264,13 @@
             <label>索赔文件模板</label>
             <input type="file" id="templateFile" accept=".xlsx" />
           </div>
+          <div class="file-item">
+            <label>选择模板（受支持）</label>
+            <select id="templateSelect">
+              <option value="">请选择模板</option>
+            </select>
+            <div class="template-status" id="templateStatus">未上传模板</div>
+          </div>
         </div>
         <div class="actions">
           <button class="btn-primary" id="parseBtn">解析索赔数据并预览</button>
@@ -224,8 +280,8 @@
           <button class="btn-secondary" id="clearLogBtn">清空日志</button>
         </div>
         <div class="note">
-          物流商由用户逐行填写，只用于文件名；Carrier 固定填
-          FedEX；图片需生成后手动贴。
+          物流商由用户填写（默认物流商 + 行内覆盖），只用于文件名；Carrier
+          按模板配置填默认值；图片需生成后手动贴。
         </div>
       </div>
 
@@ -233,6 +289,10 @@
         <h2>
           2. 索赔数据行 <span class="badge" id="rowCountBadge">0 行</span>
         </h2>
+        <div class="default-carrier-bar">
+          <label for="defaultCarrierInput">默认物流商（批量修改）：</label>
+          <input type="text" id="defaultCarrierInput" />
+        </div>
         <div id="claimTableWrap" class="table-wrap">
           <div class="empty">请先上传索赔数据并点击“解析索赔数据并预览”。</div>
         </div>
@@ -246,7 +306,75 @@
 
     <script>
       /* =========================================================
-   全局
+   模板配置（后续新增模板在此追加即可）
+   ========================================================= */
+      const TEMPLATE_CONFIGS = [
+        {
+          id: "standard_v1",
+          name: "快仓/安美_物流索赔模板",
+          requiredSheets: ["Claim File", "Invoice Template"],
+          claimSheet: "Claim File",
+          invoiceSheet: "Invoice Template",
+          defaultCarrier: "FedEX",
+          clearCells: [
+            "C10",
+            "C12",
+            "C14",
+            "C16",
+            "C18",
+            "C19",
+            "C20",
+            "C21",
+            "C22",
+            "C23",
+            "C26",
+            "C28",
+            "C30",
+            "C33",
+            "C35",
+            "C37",
+            "C38",
+            "C68",
+            "C69",
+            "C70",
+            "C71",
+            "C72",
+            "C73",
+            "C74",
+            "C75",
+            "C76",
+            "C77",
+          ],
+          productRows: {
+            start: 43,
+            end: 61,
+            nameCol: "B",
+            qtyCol: "D",
+            priceCol: "G",
+          },
+          fields: {
+            claimType: "C10",
+            orderNo: "C12",
+            carrier: "C14",
+            tracking: "C16",
+            shipperName: "C21",
+            receiverName: "C28",
+            address: "C30",
+            receiverPhone: "C33",
+            replacement: "C35",
+            productName: "B43",
+            qty: "D43",
+            unitPrice: "G43",
+            weight: "C70",
+            sizeDimension: "C72",
+            sku: "C73",
+          },
+          invoiceDateCells: ["L3", "L4"],
+        },
+      ];
+
+      /* =========================================================
+   全局状态
    ========================================================= */
       const fileInputs = {
         claim: document.getElementById("claimFile"),
@@ -258,8 +386,31 @@
 
       let claimRows = [];
       let parseDone = false;
+      let uploadedTemplateSheets = null;
+      let selectedTemplateId = "";
+      let templateMatchOk = false;
 
       const $ = (id) => document.getElementById(id);
+
+      /* =========================================================
+   初始化下拉框
+   ========================================================= */
+      function initTemplateSelect() {
+        const sel = $("templateSelect");
+        sel.innerHTML = '<option value="">请选择模板</option>';
+        for (const cfg of TEMPLATE_CONFIGS) {
+          const opt = document.createElement("option");
+          opt.value = cfg.id;
+          opt.textContent = cfg.name;
+          sel.appendChild(opt);
+        }
+      }
+
+      function getSelectedConfig() {
+        return (
+          TEMPLATE_CONFIGS.find((c) => c.id === selectedTemplateId) || null
+        );
+      }
 
       /* =========================================================
    工具函数
@@ -309,7 +460,6 @@
         return s;
       }
 
-      /** 取单元格展示值 */
       function cellValue(cell) {
         if (!cell) return "";
         const v = cell.value;
@@ -328,7 +478,6 @@
         return v;
       }
 
-      /** 取单元格文本（优先 cell.text，避免 18 位单号精度丢失） */
       function cellText(cell) {
         if (!cell) return "";
         const rawText = cell.text;
@@ -342,7 +491,6 @@
         return normalizeId(cellValue(cell));
       }
 
-      /** 解析日期 */
       function parseDateParts(value) {
         if (value instanceof Date) {
           return {
@@ -387,7 +535,7 @@
         const p = parseDateParts(value);
         if (!p) return String(value == null ? "" : value);
         const pad = (n) => String(n).padStart(2, "0");
-        return `${p.y}/${pad(p.m)}/${pad(p.d)}`;
+        return `${p.y}-${pad(p.m)}-${pad(p.d)}`;
       }
 
       function formatWeight(weight, unit) {
@@ -586,7 +734,93 @@
       }
 
       /* =========================================================
-   模板写入（含合并单元格处理）
+   模板校验与自动识别（L1：工作表级）
+   ========================================================= */
+      function doesConfigMatchSheets(config, sheetNames) {
+        const set = new Set(sheetNames.map((n) => String(n).trim()));
+        return config.requiredSheets.every((req) => set.has(req));
+      }
+
+      function updateTemplateStatus() {
+        const statusEl = $("templateStatus");
+        if (!uploadedTemplateSheets) {
+          statusEl.textContent = "未上传模板";
+          statusEl.className = "template-status";
+          templateMatchOk = false;
+          updateGenerateBtn();
+          return;
+        }
+        const cfg = getSelectedConfig();
+        if (!cfg) {
+          statusEl.textContent = "模板不匹配";
+          statusEl.className = "template-status error";
+          templateMatchOk = false;
+          updateGenerateBtn();
+          return;
+        }
+        const ok = doesConfigMatchSheets(cfg, uploadedTemplateSheets);
+        templateMatchOk = ok;
+        if (ok) {
+          statusEl.textContent = "模板匹配通过";
+          statusEl.className = "template-status ok";
+        } else {
+          statusEl.textContent = "模板不匹配";
+          statusEl.className = "template-status error";
+        }
+        updateGenerateBtn();
+      }
+
+      function updateGenerateBtn() {
+        const canGen =
+          parseDone &&
+          claimRows.length > 0 &&
+          templateMatchOk &&
+          !!fileInputs.template.files[0];
+        $("generateBtn").disabled = !canGen;
+      }
+
+      async function handleTemplateFileChange() {
+        uploadedTemplateSheets = null;
+        selectedTemplateId = "";
+        templateMatchOk = false;
+        $("templateSelect").value = "";
+        $("templateStatus").textContent = "未上传模板";
+        $("templateStatus").className = "template-status";
+
+        const file = fileInputs.template.files[0];
+        if (!file) {
+          updateGenerateBtn();
+          return;
+        }
+
+        try {
+          const wb = await loadWorkbookFromFile(file);
+          uploadedTemplateSheets = wb.worksheets.map((s) => s.name);
+
+          const matched = TEMPLATE_CONFIGS.filter((cfg) =>
+            doesConfigMatchSheets(cfg, uploadedTemplateSheets),
+          );
+          if (matched.length === 1) {
+            selectedTemplateId = matched[0].id;
+            $("templateSelect").value = selectedTemplateId;
+            log(`模板自动识别为：${matched[0].name}`);
+          } else if (matched.length > 1) {
+            log("模板匹配到多个受支持模板，请手动选择。", "warn");
+          } else {
+            log("上传模板的工作表结构与受支持模板不匹配。", "warn");
+          }
+          updateTemplateStatus();
+        } catch (e) {
+          console.error(e);
+          log(`读取模板失败：${e.message}`, "error");
+          $("templateStatus").textContent = "模板不匹配";
+          $("templateStatus").className = "template-status error";
+          updateGenerateBtn();
+        }
+      }
+
+      /* =========================================================
+   模板写入（配置化）
    ========================================================= */
       function isFormulaCell(cell) {
         if (!cell) return false;
@@ -618,83 +852,54 @@
         cell.value = value === undefined || value === null ? "" : value;
       }
 
-      async function fillTemplate(templateBuffer, data) {
+      async function fillTemplate(templateBuffer, config, data) {
         const wb = new ExcelJS.Workbook();
         await wb.xlsx.load(templateBuffer.slice(0));
 
-        const claimSheet = wb.getWorksheet("Claim File");
-        if (!claimSheet) throw new Error("模板缺少 Claim File 工作表");
+        const claimSheet = wb.getWorksheet(config.claimSheet);
+        if (!claimSheet)
+          throw new Error(`模板缺少 ${config.claimSheet} 工作表`);
 
-        // 清空模板示例值（非公式单元格）
-        const clearAddresses = [
-          "C10",
-          "C12",
-          "C14",
-          "C16",
-          "C18",
-          "C19",
-          "C20",
-          "C21",
-          "C22",
-          "C23",
-          "C26",
-          "C28",
-          "C30",
-          "C33",
-          "C35",
-          "C37",
-          "C38",
-          "C68",
-          "C69",
-          "C70",
-          "C71",
-          "C72",
-          "C73",
-          "C74",
-          "C75",
-          "C76",
-          "C77",
-        ];
-        for (const addr of clearAddresses)
+        for (const addr of config.clearCells) {
           clearCellIfNotFormula(claimSheet, addr);
-
-        // 清空产品行 43-61
-        for (let r = 43; r <= 61; r++) {
-          clearCellIfNotFormula(claimSheet, `B${r}`);
-          clearCellIfNotFormula(claimSheet, `D${r}`);
-          clearCellIfNotFormula(claimSheet, `G${r}`);
         }
 
-        // Shipment Information
-        setCellIfNotFormula(claimSheet, "C10", data.claimType);
-        setCellIfNotFormula(claimSheet, "C12", data.orderNo);
-        setCellIfNotFormula(claimSheet, "C14", "FedEX");
-        setCellIfNotFormula(claimSheet, "C16", data.tracking);
-        setCellIfNotFormula(claimSheet, "C21", data.shipperName);
-        setCellIfNotFormula(claimSheet, "C28", data.receiverName);
-        setCellIfNotFormula(claimSheet, "C30", data.address);
-        setCellIfNotFormula(claimSheet, "C33", data.receiverPhone);
-        setCellIfNotFormula(claimSheet, "C35", "No");
+        const pr = config.productRows;
+        for (let r = pr.start; r <= pr.end; r++) {
+          clearCellIfNotFormula(claimSheet, `${pr.nameCol}${r}`);
+          clearCellIfNotFormula(claimSheet, `${pr.qtyCol}${r}`);
+          clearCellIfNotFormula(claimSheet, `${pr.priceCol}${r}`);
+        }
 
-        // Order Information
-        setCellIfNotFormula(claimSheet, "B43", data.productName);
-        setCellIfNotFormula(claimSheet, "D43", Number(data.qty) || data.qty);
+        const f = config.fields;
+
+        setCellIfNotFormula(claimSheet, f.claimType, data.claimType);
+        setCellIfNotFormula(claimSheet, f.orderNo, data.orderNo);
+        setCellIfNotFormula(claimSheet, f.carrier, config.defaultCarrier || "");
+        setCellIfNotFormula(claimSheet, f.tracking, data.tracking);
+        setCellIfNotFormula(claimSheet, f.shipperName, data.shipperName);
+        setCellIfNotFormula(claimSheet, f.receiverName, data.receiverName);
+        setCellIfNotFormula(claimSheet, f.address, data.address);
+        setCellIfNotFormula(claimSheet, f.receiverPhone, data.receiverPhone);
+        setCellIfNotFormula(claimSheet, f.replacement, "No");
+
+        setCellIfNotFormula(claimSheet, f.productName, data.productName);
+        setCellIfNotFormula(claimSheet, f.qty, Number(data.qty) || data.qty);
         setCellIfNotFormula(
           claimSheet,
-          "G43",
+          f.unitPrice,
           Number(data.unitPrice) || data.unitPrice,
         );
 
-        // Product Description
-        setCellIfNotFormula(claimSheet, "C70", data.weight);
-        setCellIfNotFormula(claimSheet, "C72", data.sizeDimension);
-        setCellIfNotFormula(claimSheet, "C73", data.sku);
+        setCellIfNotFormula(claimSheet, f.weight, data.weight);
+        setCellIfNotFormula(claimSheet, f.sizeDimension, data.sizeDimension);
+        setCellIfNotFormula(claimSheet, f.sku, data.sku);
 
-        // Invoice Template：只改第 3、4 行的创建日期（实际在 L3 / L4）
-        const invoiceSheet = wb.getWorksheet("Invoice Template");
+        const invoiceSheet = wb.getWorksheet(config.invoiceSheet);
         if (invoiceSheet) {
-          setCellIfNotFormula(invoiceSheet, "L3", data.createdDateStr);
-          setCellIfNotFormula(invoiceSheet, "L4", data.createdDateStr);
+          for (const addr of config.invoiceDateCells) {
+            setCellIfNotFormula(invoiceSheet, addr, data.createdDateStr);
+          }
         }
 
         wb.calcProperties.fullCalcOnLoad = true;
@@ -702,8 +907,16 @@
       }
 
       /* =========================================================
-   页面渲染
+   页面渲染 & 物流商同步
    ========================================================= */
+      function syncDefaultCarrierToRows() {
+        const val = $("defaultCarrierInput").value.trim();
+        document.querySelectorAll(".carrier-input").forEach((inp) => {
+          if (inp.dataset.manual === "1") return;
+          inp.value = val;
+        });
+      }
+
       function renderClaimRows() {
         const wrap = $("claimTableWrap");
         const badge = $("rowCountBadge");
@@ -711,10 +924,14 @@
         if (!claimRows.length) {
           wrap.innerHTML = '<div class="empty">没有解析到有效数据行。</div>';
           badge.textContent = "0 行";
+          updateGenerateBtn();
           return;
         }
 
         badge.textContent = `${claimRows.length} 行`;
+        const defaultCarrierVal = escapeHtml(
+          $("defaultCarrierInput").value.trim(),
+        );
 
         let html = `
     <table>
@@ -746,7 +963,7 @@
         <td>${tracking}</td>
         <td>${processVal}</td>
         <td>
-          <input class="carrier-input" data-index="${idx}" type="text" placeholder="例如 USPS / UPS / FedEX">
+          <input class="carrier-input" data-index="${idx}" type="text" value="${defaultCarrierVal}">
         </td>
         <td class="row-status" data-index="${idx}">待处理</td>
       </tr>
@@ -755,6 +972,7 @@
 
         html += "</tbody></table>";
         wrap.innerHTML = html;
+        updateGenerateBtn();
       }
 
       function setRowStatus(idx, text, type = "info") {
@@ -775,7 +993,6 @@
         }
 
         $("parseBtn").disabled = true;
-        $("generateBtn").disabled = true;
         log("开始解析索赔数据...");
 
         try {
@@ -787,17 +1004,14 @@
           claimRows = table.rows;
           parseDone = true;
           renderClaimRows();
-          log(`解析完成，共 ${claimRows.length} 行。请逐行填写物流商后生成。`);
-
-          if (claimRows.length > 0) {
-            $("generateBtn").disabled = false;
-          }
+          log(`解析完成，共 ${claimRows.length} 行。请填写物流商后生成。`);
         } catch (e) {
           console.error(e);
           log(`解析失败：${e.message}`, "error");
           alert(`解析失败：${e.message}`);
         } finally {
           $("parseBtn").disabled = false;
+          updateGenerateBtn();
         }
       }
 
@@ -831,6 +1045,12 @@
           return;
         }
 
+        const config = getSelectedConfig();
+        if (!config || !templateMatchOk) {
+          alert("模板不匹配，请确认上传的模板与所选模板一致。");
+          return;
+        }
+
         $("generateBtn").disabled = true;
         log("开始读取关联表...");
 
@@ -854,7 +1074,6 @@
             `订单信息 ${orderTable.rows.length} 行，产品信息 ${productTable.rows.length} 行，收货信息 ${receiverTable.rows.length} 行。`,
           );
 
-          // 订单信息 Map：系统单号 -> 行
           const orderMap = new Map();
           for (const r of orderTable.rows) {
             const sysKey = Object.keys(r).find(
@@ -867,7 +1086,6 @@
             if (sys && !orderMap.has(sys)) orderMap.set(sys, r);
           }
 
-          // 产品信息 Map：SKU -> 行
           const productMap = new Map();
           for (const r of productTable.rows) {
             let sku = String(getField(r, ["*SKU", "SKU"])).trim();
@@ -875,7 +1093,6 @@
             if (sku && !productMap.has(sku)) productMap.set(sku, r);
           }
 
-          // 收货信息 Map：系统单号 -> 行
           const receiverMap = new Map();
           for (const r of receiverTable.rows) {
             const sysKey = Object.keys(r).find(
@@ -887,6 +1104,8 @@
               : "";
             if (sys && !receiverMap.has(sys)) receiverMap.set(sys, r);
           }
+
+          const defaultCarrier = $("defaultCarrierInput").value.trim();
 
           const zip = new JSZip();
           const usedTracking = new Set();
@@ -909,9 +1128,10 @@
             const carrierInputEl = document.querySelector(
               `.carrier-input[data-index="${i}"]`,
             );
-            const userCarrier = carrierInputEl
+            const rowCarrier = carrierInputEl
               ? carrierInputEl.value.trim()
               : "";
+            const userCarrier = rowCarrier || defaultCarrier;
 
             if (!systemNo) {
               setRowStatus(i, "系统单号为空，跳过", "warn");
@@ -986,9 +1206,10 @@
             }
 
             const orderNo = String(getField(row, ["平台单号"])).trim();
-            const shipperName = String(getField(row, ["物流商"])).trim();
+            const shipperName = String(
+              getField(row, ["物流商"]) || defaultCarrier,
+            ).trim();
 
-            // 收货信息：模糊匹配列名
             const receiverName = String(
               getFieldFuzzy(
                 receiverRow,
@@ -1075,7 +1296,7 @@
             const fileName = `${cleanFileName(tracking)}_${cleanFileName(userCarrier)}_途中丢件破损物流索赔表_${todayCompact}.xlsx`;
 
             try {
-              const buffer = await fillTemplate(templateBuffer, {
+              const buffer = await fillTemplate(templateBuffer, config, {
                 claimType,
                 orderNo,
                 tracking,
@@ -1119,26 +1340,48 @@
           log(`生成过程出错：${e.message}`, "error");
           alert(`生成过程出错：${e.message}`);
         } finally {
-          $("generateBtn").disabled = false;
+          updateGenerateBtn();
         }
       }
 
       /* =========================================================
    事件绑定
    ========================================================= */
+      initTemplateSelect();
+
       $("parseBtn").addEventListener("click", parseClaimData);
       $("generateBtn").addEventListener("click", generateFiles);
+
       $("clearLogBtn").addEventListener("click", () => {
         $("log").textContent = "等待操作...";
+        $("log").scrollTop = 0;
       });
+
+      $("templateSelect").addEventListener("change", () => {
+        selectedTemplateId = $("templateSelect").value;
+        updateTemplateStatus();
+      });
+
+      fileInputs.template.addEventListener("change", handleTemplateFileChange);
 
       fileInputs.claim.addEventListener("change", () => {
         parseDone = false;
         claimRows = [];
-        $("generateBtn").disabled = true;
         $("claimTableWrap").innerHTML =
           '<div class="empty">索赔数据已变更，请重新点击“解析索赔数据并预览”。</div>';
         $("rowCountBadge").textContent = "0 行";
+        updateGenerateBtn();
+      });
+
+      $("defaultCarrierInput").addEventListener(
+        "input",
+        syncDefaultCarrierToRows,
+      );
+
+      $("claimTableWrap").addEventListener("input", (e) => {
+        if (e.target.classList.contains("carrier-input")) {
+          e.target.dataset.manual = e.target.value.trim() ? "1" : "";
+        }
       });
     </script>
   </body>

@@ -1,6 +1,15 @@
 /* 自动生成，请勿手改。由 scripts/gen-changelog.mjs 输出 */
 window.CHANGELOG_DATA = [
   {
+    "date": "2026-12-31",
+    "items": [
+      {
+        "type": "perf",
+        "text": "索赔单生成功能优化，增加可扩展入口"
+      }
+    ]
+  },
+  {
     "date": "2026-12-30",
     "items": [
       {

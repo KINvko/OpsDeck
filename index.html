@@ -934,7 +934,7 @@
           {
             id: "rename",
             name: "Excel → 重命名指令",
-            desc: "上传 Excel 文件，自动生成批量重命名命令，支持复制到剪贴板。",
+            desc: "上传 Excel 文件，自动生成批量重命名命令，支持复制到剪贴板。（当前仅支持传入的文件第一列为跟踪号，第二列为系统单号，最后生成【系统单号@跟踪号】格式的指令）",
             file: "tools/rename.html",
             icon: "📝",
             color: "#f43f5e",
@@ -998,7 +998,7 @@
           {
             id: "claim",
             name: "索赔单生成",
-            desc: `根据订单表生成索赔单内容，支持批量生成。（当前仅支持快仓和安美的物流索赔模板）`,
+            desc: `根据订单表生成索赔单内容，支持批量生成。（当前仅支持快仓和安美的物流索赔模板）（照片图片需要手动添加，当前不支持图片照片直接放入到生成的索赔单中）`,
             file: "tools/claim.html",
             icon: "💰",
             color: "#f59e0b",
@@ -1007,21 +1007,21 @@
           {
             id: "pdf-split-extract",
             name: "PDF 拆分与提取",
-            desc: `上传 PDF 文件，按页码拆分，提取单号并修改pdf文件名，支持批量处理。（当前仅支持wayfair）`,
+            desc: `上传 PDF 文件，按页码拆分，提取单号并修改pdf文件名，支持批量处理。（当前仅支持wayfair生成的面单）`,
             file: "tools/pdf-split-extract.html",
             icon: "📄",
             color: "#3b82f6",
             soft: "#dbeafe",
           },
           {
-            id: 'table-merge-row-split',
-            name: '表格合并与行拆分',
-            desc: '支持上传多个 Excel 文件，进行表格数据合并，按指定列拆分行数据。（当前仅支持temu）',
-            file: 'tools/table-merge-row-split.html', 
-            icon: '🔀',
-            color: '#f59e0b',
-            soft: '#fff5e6',
-          }
+            id: "table-merge-row-split",
+            name: "表格合并与行拆分",
+            desc: "支持上传多个 Excel 文件，进行表格数据合并，按指定列拆分行数据。（不限传入表格格式，拆分也不指定）",
+            file: "tools/table-merge-row-split.html",
+            icon: "🔀",
+            color: "#f59e0b",
+            soft: "#fff5e6",
+          },
         ];
 
         /* =========================================================
